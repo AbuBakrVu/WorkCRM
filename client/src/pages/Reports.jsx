@@ -1,42 +1,22 @@
+import { useSearchParams } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { Users, PiggyBank, Handshake, Printer, AlertTriangle, ArrowUpDown } from 'lucide-react';
 import { PipelineStats } from './Pipeline';
 import { useApp, useLoad, useStored } from '../lib/store';
-import { fmtMoney, todayStr, toDateStr, plural } from '../lib/format';
-import { PageHeader, Tabs, Card, Spinner, Empty, Button, Field, Select, Avatar, Segmented, Modal, cx, nameOptions } from '../components/ui';
-
-// Пресеты периода
-function presetRange(p) {
-  const d = new Date(); const y = d.getFullYear(), m = d.getMonth();
-  if (p === 'month') return [toDateStr(new Date(y, m, 1)), todayStr()];
-  if (p === 'prev') return [toDateStr(new Date(y, m - 1, 1)), toDateStr(new Date(y, m, 0))];
-  if (p === 'quarter') { const q = Math.floor(m / 3) * 3; return [toDateStr(new Date(y, q, 1)), todayStr()]; }
-  if (p === 'year') return [toDateStr(new Date(y, 0, 1)), todayStr()];
-  return null;
-}
-export function PeriodPicker({ value, onChange }) {
-  const [preset, setPreset] = useState('month');
-  const pick = (p) => { setPreset(p); const r = presetRange(p); if (r) onChange({ from: r[0], to: r[1] }); };
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Segmented value={preset} onChange={pick} items={[{ value: 'month', label: 'Этот месяц' }, { value: 'prev', label: 'Прошлый' }, { value: 'quarter', label: 'Квартал' }, { value: 'year', label: 'Год' }, { value: 'custom', label: 'Период' }]} />
-      {preset === 'custom' && (<>
-        <input type="date" className="input !w-auto" value={value.from} onChange={(e) => onChange({ ...value, from: e.target.value })} />
-        <span className="text-ink-3">—</span>
-        <input type="date" className="input !w-auto" value={value.to} onChange={(e) => onChange({ ...value, to: e.target.value })} />
-      </>)}
-    </div>
-  );
-}
+import { PeriodPicker, currentMonthRange } from '../components/PeriodPicker';
+import { fmtMoney, plural } from '../lib/format';
+import { PageHeader, Tabs, Card, Spinner, Empty, Button, Field, Select, Avatar, Modal, cx, nameOptions } from '../components/ui';
 
 export default function Reports() {
   const [tab, setTab] = useStored('crm.reports.tab', 'team');
-  const [range, setRange] = useState(() => { const r = presetRange('month'); return { from: r[0], to: r[1] }; });
-  const cur = ['team', 'profit', 'sales'].includes(tab) ? tab : 'team';
+  const [range, setRange] = useState(currentMonthRange);
+  const [params, setParams] = useSearchParams();
+  const selected = params.get('view') || tab;
+  const cur = ['team', 'profit', 'sales'].includes(selected) ? selected : 'team';
   return (
     <div>
       <PageHeader title="Отчёты" subtitle="Загрузка команды, рентабельность клиентов и аналитика продаж. Отчёт для клиента — в карточке клиента" />
-      <div className="mb-4"><Tabs value={cur} onChange={setTab} tabs={[{ value: 'team', label: 'Сотрудники', icon: Users }, { value: 'profit', label: 'Рентабельность клиентов', icon: PiggyBank }, { value: 'sales', label: 'Продажи', icon: Handshake }]} /></div>
+      <div className="mb-4"><Tabs value={cur} onChange={(view) => { setTab(view); setParams({ view }); }} tabs={[{ value: 'team', label: 'Сотрудники', icon: Users }, { value: 'profit', label: 'Рентабельность клиентов', icon: PiggyBank }, { value: 'sales', label: 'Продажи', icon: Handshake }]} /></div>
       {cur !== 'sales' && <div className="mb-4"><PeriodPicker value={range} onChange={setRange} /></div>}
       {cur === 'team' ? <TeamReport range={range} /> : cur === 'profit' ? <ProfitReport range={range} /> : <SalesReport />}
     </div>
@@ -153,7 +133,7 @@ export function ClientReportButton({ client }) {
   const { projects } = useApp();
   const { data: companies } = useLoad('/companies');
   const [open, setOpen] = useState(false);
-  const [range, setRange] = useState(() => { const r = presetRange('month'); return { from: r[0], to: r[1] }; });
+  const [range, setRange] = useState(currentMonthRange);
   const [projectId, setProjectId] = useState(null);
   const [companyId, setCompanyId] = useState(null);
   const go = () => {
@@ -163,7 +143,7 @@ export function ClientReportButton({ client }) {
     window.open(`/report/client?${q}`, '_blank');
   };
   return (<>
-    <Button icon={Printer} onClick={() => setOpen(true)}>Отчёт клиенту</Button>
+    <Button icon={Printer} onClick={() => setOpen(true)}>Отчёт по клиенту</Button>
     <Modal open={open} onClose={() => setOpen(false)} title="Отчёт о выполненных работах" width={640}
       footer={<><Button onClick={() => setOpen(false)}>Отмена</Button><Button variant="primary" icon={Printer} onClick={go}>Сформировать</Button></>}>
       <p className="text-[13px] text-ink-2 mb-4">Какие работы выполнены за период, сколько часов потрачено, с каким итогом закрыты задачи и заявки. Откроется в новой вкладке — можно распечатать или сохранить в PDF.</p>

@@ -96,6 +96,13 @@ api.get('/documents', requireRole('admin', 'manager'), wrap((req) => {
   for (const k of ['invoice_id', 'deal_id', 'client_id']) if (req.query[k]) { where.push(`d.${k} = ?`); args.push(Number(req.query[k])); }
   return all(`${DOC_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY d.id DESC LIMIT 100`, ...args);
 }));
+api.put('/documents/:id/visibility', requireRole('admin', 'manager'), wrap((req) => {
+  const d = get("SELECT d.id FROM documents d JOIN invoices i ON i.id = d.invoice_id AND i.client_id = d.client_id WHERE d.id = ? AND d.kind = 'invoice' AND d.pdf_file_id IS NOT NULL AND i.cancelled = 0", idParam(req));
+  if (!d) throw notFound();
+  if (typeof req.body?.visible !== 'boolean') throw bad('Укажите доступность копии');
+  run('UPDATE documents SET portal_visible = ? WHERE id = ?', Number(req.body.visible), d.id);
+  return { ok: true };
+}));
 api.post('/documents', requireRole('admin', 'manager'), wrapAsync(async (req) => {
   const b = req.body || {};
   const kind = String(b.kind || '');

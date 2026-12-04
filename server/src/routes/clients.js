@@ -9,13 +9,13 @@ import { INVOICE_SELECT, shapeInvoice } from './invoices.js';
 const CLIENT_FIELDS = ['name', 'type', 'contact_name', 'phone', 'email', 'inn', 'address', 'notes',
   'full_name', 'kpp', 'ogrn', 'bank_name', 'bik', 'account', 'corr_account', 'director_name', 'director_title', 'edo_id'];
 
-api.get('/clients', wrap(() => all(`
+api.get('/clients', wrap((req) => all(`
   SELECT c.*,
     (SELECT COUNT(*) FROM projects p WHERE p.client_id = c.id) projects_count,
     (SELECT COUNT(*) FROM tickets t WHERE t.client_id = c.id AND t.status NOT IN ('resolved','closed')) open_tickets,
     (SELECT COALESCE(SUM(amount),0) FROM deals d WHERE d.client_id = c.id AND d.stage = 'won') won_amount,
-    (SELECT COALESCE(SUM(amount),0) FROM transactions x WHERE x.client_id = c.id AND x.type = 'income') revenue
-  FROM clients c ORDER BY c.name`)));
+    CASE WHEN ? THEN (SELECT COALESCE(SUM(amount),0) FROM transactions x WHERE x.client_id = c.id AND x.type = 'income') END revenue
+  FROM clients c ORDER BY c.name`, Number(['admin','manager'].includes(req.user.role)))));
 
 api.get('/clients/:id', wrap((req) => {
   const id = idParam(req);
@@ -25,9 +25,9 @@ api.get('/clients/:id', wrap((req) => {
   c.deals = all('SELECT id, title, amount, stage FROM deals WHERE client_id = ? ORDER BY created_at DESC', id);
   c.tickets = all('SELECT id, title, status, priority, created_at FROM tickets WHERE client_id = ? ORDER BY created_at DESC LIMIT 20', id);
   // оплаты по счетам уже видны в списке счетов — здесь только прочие операции
-  c.transactions = all(`SELECT id, type, amount, date, description FROM transactions WHERE client_id = ?
-    AND id NOT IN (SELECT transaction_id FROM invoice_payments WHERE transaction_id IS NOT NULL) ORDER BY date DESC LIMIT 20`, id);
   if (['admin', 'manager'].includes(req.user.role)) {
+    c.transactions = all(`SELECT id, type, amount, date, description FROM transactions WHERE client_id = ?
+    AND id NOT IN (SELECT transaction_id FROM invoice_payments WHERE transaction_id IS NOT NULL) ORDER BY date DESC LIMIT 20`, id);
     const today = todayMsk();
     c.invoices = all(`${INVOICE_SELECT} WHERE i.client_id = ? ORDER BY i.date DESC, i.id DESC LIMIT 30`, id).map((i) => shapeInvoice(i, today));
     c.debt = c.invoices.reduce((a, i) => a + i.debt, 0);

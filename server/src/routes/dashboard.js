@@ -3,13 +3,14 @@ import { all, get, logActivity } from '../db.js';
 import { todayMsk } from '../recurrence.js';
 import { trashDelete } from '../audit.js';
 import { requireRole } from '../auth.js';
-import { api, wrap, pick, insert, update, idParam, required } from './shared.js';
+import { api, wrap, bad, pick, insert, update, idParam, required } from './shared.js';
 import { TASK_SELECT } from './tasks.js';
 import { TICKET_SELECT } from './tickets.js';
 
 /* ---------- finance ---------- */
 const TX_FIELDS = ['type', 'amount', 'category', 'date', 'description', 'project_id', 'client_id'];
-const TX_SELECT = `SELECT x.*, p.name project_name, c.name client_name FROM transactions x
+const TX_SELECT = `SELECT x.*, p.name project_name, c.name client_name, i.id invoice_id, i.number invoice_number FROM transactions x
+  LEFT JOIN invoice_payments pay ON pay.transaction_id = x.id LEFT JOIN invoices i ON i.id = pay.invoice_id
   LEFT JOIN projects p ON p.id = x.project_id LEFT JOIN clients c ON c.id = x.client_id`;
 const finance = Router();
 finance.use(requireRole('admin', 'manager'));
@@ -36,6 +37,12 @@ finance.post('/', wrap((req) => {
   logActivity(req.user.id, 'transaction', id, 'create', `${data.type === 'income' ? 'добавил доход' : 'добавил расход'} ${data.amount} ₽`);
   return get(`${TX_SELECT} WHERE x.id = ?`, id);
 }));
+finance.use('/:id', (req, res, next) => {
+  if (['PUT', 'DELETE'].includes(req.method) && get('SELECT 1 FROM invoice_payments WHERE transaction_id = ?', Number(req.params.id))) {
+    return next(bad('Измените оплату в карточке счёта'));
+  }
+  next();
+});
 finance.put('/:id', wrap((req) => {
   const id = idParam(req);
   update('transactions', id, pick(req.body, TX_FIELDS));
@@ -85,10 +92,12 @@ api.get('/dashboard', wrap((req) => {
 /* ---------- global search ---------- */
 api.get('/search', wrap((req) => {
   const q = String(req.query.q || '').trim();
-  if (q.length < 2) return [];
+  if (q.length < 2 && !/^\d$/.test(q)) return [];
   const like = `%${q.toLowerCase()}%`;
   const num = Number(q.replace('#', ''));
   return [
+    ...(['admin','manager'].includes(req.user.role) ? all(`SELECT 'invoice' kind, i.id, 'Счёт № ' || i.number title, c.name sub
+      FROM invoices i LEFT JOIN clients c ON c.id = i.client_id WHERE ulower(i.number) LIKE ? ORDER BY i.date DESC LIMIT 6`, '%' + q.replace(/^[№#]\s*/, '').toLowerCase() + '%') : []),
     ...all(`SELECT 'project' kind, id, name title, status sub FROM projects WHERE ulower(name) LIKE ? OR ulower(description) LIKE ? LIMIT 6`, like, like),
     ...all(`SELECT 'ticket' kind, id, title, status sub FROM tickets WHERE ulower(title) LIKE ? OR ulower(location) LIKE ? OR ulower(requester) LIKE ? OR id = ? LIMIT 6`, like, like, like, Number.isInteger(num) ? num : -1),
     ...all(`SELECT 'client' kind, id, name title, contact_name sub FROM clients WHERE ulower(name) LIKE ? OR ulower(contact_name) LIKE ? OR ulower(phone) LIKE ? OR ulower(email) LIKE ? LIMIT 6`, like, like, like, like),

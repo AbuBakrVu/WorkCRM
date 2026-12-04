@@ -1,6 +1,7 @@
+import path from 'node:path';
 import { Router } from 'express';
 import crypto from 'node:crypto';
-import { all, get, run, logActivity } from '../db.js';
+import { all, get, run, logActivity, UPLOAD_DIR } from '../db.js';
 import { todayMsk } from '../recurrence.js';
 import { requireRole, hashPassword } from '../auth.js';
 import { api, bad, notFound, wrap, insert, idParam } from './shared.js';
@@ -86,9 +87,19 @@ portal.post('/tickets/:id/comments', wrap((req) => {
 }));
 portal.get('/invoices', wrap((req) => {
   const today = todayMsk();
+  const copies = all("SELECT d.id, d.invoice_id, d.date FROM documents d JOIN invoices i ON i.id = d.invoice_id AND i.client_id = d.client_id WHERE i.client_id = ? AND i.cancelled = 0 AND d.portal_visible = 1 AND d.pdf_file_id IS NOT NULL AND d.kind = 'invoice' ORDER BY d.id DESC", cid(req));
+  const byInvoice = Map.groupBy(copies, (d) => d.invoice_id);
   return all(`${INVOICE_SELECT} WHERE i.client_id = ? AND i.cancelled = 0 ORDER BY i.date DESC, i.id DESC`, cid(req))
-    .map((i) => { const x = shapeInvoice(i, today); return { id: x.id, number: x.number, date: x.date, due_date: x.due_date, title: x.title || x.deal_title, total: x.total, paid: x.paid, debt: x.debt, status: x.status, company_name: x.company_name }; });
+    .map((i) => { const x = shapeInvoice(i, today); return { id: x.id, copies: byInvoice.get(x.id) || [], number: x.number, date: x.date, due_date: x.due_date, title: x.title || x.deal_title, total: x.total, paid: x.paid, debt: x.debt, status: x.status, company_name: x.company_name }; });
 }));
+portal.get('/invoice-pdf/:id', (req, res, next) => {
+  const f = get(`SELECT f.name, f.stored FROM documents d JOIN files f ON f.id = d.pdf_file_id
+    JOIN invoices i ON i.id = d.invoice_id AND i.client_id = d.client_id
+    WHERE d.id = ? AND d.kind = 'invoice' AND d.portal_visible = 1 AND i.cancelled = 0 AND i.client_id = ?`, idParam(req), cid(req));
+  if (!f) return next(notFound());
+  res.set('Cache-Control', 'private, no-store');
+  res.download(path.join(UPLOAD_DIR, path.basename(f.stored)), f.name);
+});
 portal.get('/report', wrap((req) => {
   const r = buildClientReport({ client_id: cid(req), from: req.query.from, to: req.query.to }, true);
   if (r.client) r.client = { name: r.client.name, full_name: r.client.full_name, director_name: r.client.director_name };

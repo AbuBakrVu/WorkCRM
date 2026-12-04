@@ -164,7 +164,7 @@ function PortalInvoices() {
           <tbody>
             {data.map((i) => (
               <tr key={i.id} className="border-b border-line last:border-0">
-                <td className="td font-semibold text-ink">{i.number}</td><td className="td">{fmtDate(i.date, true)}</td><td className="td whitespace-normal">{i.title || '—'}</td>
+                <td className="td font-semibold text-ink">{i.number}{i.copies?.map((d) => <a key={d.id} href={`/api/portal/invoice-pdf/${d.id}`} className="block text-violet text-xs">Скачать PDF · {fmtDate(d.date)}</a>)}</td><td className="td">{fmtDate(i.date, true)}</td><td className="td whitespace-normal">{i.title || '—'}</td>
                 <td className="td text-right tabular">{fmtRub(i.total)}</td><td className="td text-right tabular">{i.paid ? fmtRub(i.paid) : '—'}</td>
                 <td className={cx('td', i.status === 'overdue' && 'text-red-600 font-medium')}>{i.due_date ? fmtDate(i.due_date, true) : '—'}</td>
                 <td className="td"><StatusDot color={INVOICE_STATUS[i.status].color} label={INVOICE_STATUS[i.status].label} /></td>

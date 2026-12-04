@@ -562,6 +562,8 @@ api.get('/files/:id', (req, res, next) => {
   try {
     const f = get('SELECT * FROM files WHERE id = ?', idParam(req));
     if (!f) throw notFound();
+    if (req.user && !['admin', 'manager'].includes(req.user.role) &&
+        get('SELECT 1 FROM documents WHERE pdf_file_id = ? OR docx_file_id = ? OR xml_file_id = ? LIMIT 1', f.id, f.id, f.id)) throw notFound();
     const file = path.join(UPLOAD_DIR, path.basename(f.stored));
     if (!fs.existsSync(file)) throw notFound();
     const safeInline = req.query.inline && /^image\/(png|jpe?g|gif|webp)$/.test(f.mime || '');

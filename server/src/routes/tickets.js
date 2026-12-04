@@ -26,6 +26,8 @@ api.get('/tickets/:id', wrap((req) => {
   if (!t) throw notFound();
   t.comments = ticketComments(id);
   t.portal_user_name = t.portal_user_id ? get('SELECT name FROM portal_users WHERE id = ?', t.portal_user_id)?.name : null;
+  t.portal_available = !!(t.client_id && get('SELECT 1 FROM portal_users WHERE client_id = ? AND active = 1 LIMIT 1', t.client_id));
+  t.articles = t.asset_id ? all('SELECT id, title FROM kb_articles WHERE asset_id = ? ORDER BY title', t.asset_id) : [];
   return t;
 }));
 

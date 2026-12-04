@@ -1,14 +1,14 @@
+import { Navigate, useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useApp } from '../lib/store';
 import { api } from '../lib/api';
 import { ROLES, USER_COLORS } from '../lib/constants';
-import { UserRound, Users, Building, FileText, Package, Plug, Trash2, ListTodo } from 'lucide-react';
+import { Users, Building, FileText, Package, Plug, Trash2 } from 'lucide-react';
 import { Button, Card, Field, PageHeader, Avatar, cx } from '../components/ui';
 import Hub from '../components/Hub';
 import Team from './Team';
 import Catalog from './Catalog';
 import { CompaniesSettings } from '../components/Companies';
-import { TaskTemplatesSettings } from '../components/TaskTemplates';
 import { TemplatesSettings } from '../components/Documents';
 import { TrashSettings, shortUA } from '../components/Trash';
 import { fmtDateTime } from '../lib/format';
@@ -18,15 +18,16 @@ import { ProjectSelect } from '../components/ProjectForm';
 export default function Settings() {
   const { user, isManager } = useApp();
   const isAdmin = user.role === 'admin';
+  const { tab } = useParams();
+  if (tab === 'tasktpl') return <Navigate replace to="/projects?view=recurring" />;
+  if (tab === 'profile') return <Profile />;
   const pane = (subtitle, el, wide) => <div className={wide ? '' : 'max-w-[900px]'}><PageHeader title="Настройки" subtitle={subtitle} />{el}</div>;
   return (
-    <Hub title="Настройки" base="/settings" tabs={[
-      { value: 'profile', label: 'Профиль', icon: UserRound, element: <Profile /> },
+    <Hub grouped title="Настройки организации" base="/settings" tabs={[
       { value: 'team', label: 'Команда', icon: Users, element: <Team /> },
-      { value: 'companies', label: 'Мои компании', icon: Building, hidden: !isManager, element: pane('Реквизиты, подпись и печать — для счетов, актов и КП', <CompaniesSettings />) },
-      { value: 'templates', label: 'Шаблоны документов', icon: FileText, hidden: !isManager, element: pane('Word-шаблоны КП, счетов и актов', <TemplatesSettings />) },
-      { value: 'tasktpl', label: 'Шаблоны задач', icon: ListTodo, element: pane('Типовые задачи с чек-листом и подзадачами', <TaskTemplatesSettings />) },
-      { value: 'catalog', label: 'Каталог', icon: Package, element: <Catalog /> },
+      { value: 'companies', group: 'Документы и справочники', label: 'Мои компании', icon: Building, hidden: !isManager, element: pane('Реквизиты, подпись и печать — для счетов, актов и КП', <CompaniesSettings />) },
+      { value: 'templates', group: 'Документы и справочники', label: 'Шаблоны документов', icon: FileText, hidden: !isManager, element: pane('Word-шаблоны КП, счетов и актов', <TemplatesSettings />) },
+      { value: 'catalog', group: 'Документы и справочники', label: 'Каталог', icon: Package, element: <Catalog /> },
       { value: 'integrations', label: 'Интеграции', icon: Plug, hidden: !isAdmin, element: pane('Внешние сервисы', <Integrations />) },
       { value: 'trash', label: 'Корзина', icon: Trash2, hidden: !isManager, element: pane('Удалённые записи можно восстановить', <TrashSettings />) },
     ]} />
@@ -50,7 +51,7 @@ function Profile() {
 
   return (
     <div className="max-w-[900px]">
-      <PageHeader title="Настройки" subtitle="Ваш профиль, пароль и последние входы" />
+      <PageHeader title="Профиль" subtitle="Ваш профиль, пароль и последние входы" />
       <Card className="p-6">
         <div className="flex items-center gap-4 mb-5">
           <Avatar user={{ ...user, ...f }} size={56} ring={false} />

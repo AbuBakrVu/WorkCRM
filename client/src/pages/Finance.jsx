@@ -1,3 +1,5 @@
+import { useNavigate } from 'react-router-dom';
+import { PeriodPicker, currentMonthRange } from '../components/PeriodPicker';
 import { useEffect, useMemo, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from 'recharts';
 import { TrendingUp, TrendingDown, Wallet, Trash2, Download, Receipt } from 'lucide-react';
@@ -10,21 +12,12 @@ import { ChartTip, Legend, C_INCOME, C_EXPENSE } from '../components/charts';
 import { ClientSelect } from '../components/ClientForm';
 import { ProjectSelect } from '../components/ProjectForm';
 
-const PERIODS = { month: 'Этот месяц', prev: 'Прошлый месяц', quarter: '3 месяца', year: '12 месяцев' };
-function periodRange(p) {
-  const n = new Date();
-  const s = (y, m) => toDateStr(new Date(y, m, 1));
-  if (p === 'month') return [s(n.getFullYear(), n.getMonth()), null];
-  if (p === 'prev') return [s(n.getFullYear(), n.getMonth() - 1), toDateStr(new Date(n.getFullYear(), n.getMonth(), 0))];
-  if (p === 'quarter') return [s(n.getFullYear(), n.getMonth() - 2), null];
-  return [s(n.getFullYear(), n.getMonth() - 11), null];
-}
-
 export default function Finance() {
-  const [period, setPeriod] = useState('month');
-  const [from, to] = periodRange(period);
+  const nav = useNavigate();
+  const [range, setRange] = useState(currentMonthRange);
+  const { from, to } = range;
+  const [chooseIncome, setIncome] = useState(false);
   const { data } = useLoad(`/transactions?from=${from}${to ? `&to=${to}` : ''}`);
-  const { data: sum } = useLoad('/transactions/summary');
   const { toast, bump } = useApp();
   const [form, setForm] = useState(null);
   const [type, setType] = useState('all');
@@ -37,7 +30,15 @@ export default function Finance() {
     (data || []).filter((x) => x.type === 'expense').forEach((x) => { const k = x.category || 'Без категории'; m[k] = (m[k] || 0) + x.amount; });
     return Object.entries(m).sort((a, b) => b[1] - a[1]);
   }, [data]);
-  const chart = (sum?.months || []).map((m) => ({ ...m, label: `${MONTHS[+m.month.slice(5) - 1].slice(0, 3)} ${m.month.slice(2, 4)}` }));
+  const chart = useMemo(() => {
+    const months = new Map();
+    for (const { date, type, amount } of data || []) {
+      const key = date.slice(0, 7);
+      if (!months.has(key)) months.set(key, { income: 0, expense: 0, label: `${MONTHS[Number(key.slice(5)) - 1].slice(0, 3)} ${key.slice(2, 4)}` });
+      months.get(key)[type] += amount;
+    }
+    return [...months.keys()].sort().map((key) => months.get(key));
+  }, [data]);
 
   const del = async (id) => { try { await api.del(`/transactions/${id}`); bump(); toast('Удалено'); } catch (e) { toast(e.message, 'error'); } };
   const exportCsv = () => {
@@ -53,11 +54,11 @@ export default function Finance() {
         actions={<>
           <Button icon={Download} onClick={exportCsv}>CSV</Button>
           <Button icon={TrendingDown} onClick={() => setForm({ type: 'expense' })}>Расход</Button>
-          <Button variant="primary" icon={TrendingUp} onClick={() => setForm({ type: 'income' })}>Доход</Button>
+          <Button variant="primary" icon={TrendingUp} onClick={() => setIncome(true)}>Доход</Button>
         </>} />
 
       <div className="flex flex-wrap gap-2 mb-4">
-        {Object.entries(PERIODS).map(([k, l]) => <button key={k} className={cx('chip', period === k && 'chip-active')} onClick={() => setPeriod(k)}>{l}</button>)}
+        <PeriodPicker value={range} onChange={setRange} />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -116,22 +117,37 @@ export default function Finance() {
             </tr></thead>
             <tbody>
               {list.map((x) => (
-                <tr key={x.id} className="group border-b border-line last:border-0 hover:bg-canvas/50 cursor-pointer" onClick={() => setForm(x)}>
+                <tr key={x.id} className="group border-b border-line last:border-0 hover:bg-canvas/50 cursor-pointer" onClick={() => {
+                  if (x.invoice_id) nav(`/finance/invoices?open=${x.invoice_id}`);
+                  else setForm(x);
+                }}>
                   <td className="td text-ink-3">{fmtDate(x.date)}</td>
                   <td className="td text-ink">{x.description || '—'}</td>
-                  <td className="td">{x.category || '—'}</td>
+                  <td className="td">{x.invoice_number ? `Счёт № ${x.invoice_number}` : x.category || '—'}</td>
                   <td className="td max-w-[240px] truncate">{[x.client_name, x.project_name].filter(Boolean).join(' · ') || '—'}</td>
                   <td className={cx('td text-right tabular font-medium', x.type === 'income' ? 'text-emerald-700' : 'text-ink')}>{x.type === 'income' ? '+' : '−'}{fmtMoney(x.amount)}</td>
-                  <td className="td"><button onClick={(e) => { e.stopPropagation(); del(x.id); }} className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-50 text-ink-3 hover:text-red-600"><Trash2 size={14} /></button></td>
+                  <td className="td">{!x.invoice_id && <button onClick={(e) => { e.stopPropagation(); del(x.id); }} className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-50 text-ink-3 hover:text-red-600"><Trash2 size={14} /></button>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </Card>
       )}
+      {chooseIncome && <IncomeChoice onClose={() => setIncome(false)} onOther={() => { setIncome(false); setForm({ type: 'income' }); }} />}
       <TxModal tx={form} onClose={() => setForm(null)} />
     </div>
   );
+}
+
+function IncomeChoice({ onClose, onOther }) {
+  const { data } = useLoad('/invoices');
+  const nav = useNavigate();
+  return <Modal open onClose={onClose} title="Новый доход" width={520}>
+    <Field label="Оплата по счёту"><Select search placeholder="Выберите неоплаченный счёт" options={(data || []).filter((i) => i.debt > 0).map((i) => ({
+      value: i.id, label: `№ ${i.number} · ${i.client_name || 'Без клиента'}`, hint: 'Остаток ' + fmtMoney(i.debt),
+    }))} onChange={(id) => nav('/finance/invoices?payment=1&open=' + id)} /></Field>
+    <Button className="mt-4" onClick={onOther}>Прочий доход</Button>
+  </Modal>;
 }
 
 function TxModal({ tx, onClose }) {

@@ -11,6 +11,7 @@ const Projects = lazy(() => import('./pages/Projects'));
 const Tickets = lazy(() => import('./pages/Tickets'));
 const Clients = lazy(() => import('./pages/Clients'));
 const Pipeline = lazy(() => import('./pages/Pipeline'));
+const Closing = lazy(() => import('./pages/Closing'));
 const Finance = lazy(() => import('./pages/Finance'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Invoices = lazy(() => import('./pages/Invoices'));
@@ -34,6 +35,7 @@ function Moved({ to }) {
 const FINANCE = [
   { value: 'invoices', label: 'Счета', icon: Receipt, element: <Invoices /> },
   { value: 'operations', label: 'Доходы и расходы', icon: Wallet, element: <Finance /> },
+  { value: 'closing', label: 'Закрытие месяца', icon: Receipt, element: <Closing /> },
   { value: 'reports', label: 'Отчёты', icon: BarChart3, element: <Reports /> },
 ];
 const INFRA = [

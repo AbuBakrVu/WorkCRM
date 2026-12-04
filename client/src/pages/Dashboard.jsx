@@ -20,7 +20,7 @@ function CardHead({ title, link, to, extra }) {
 }
 
 export default function Dashboard() {
-  const { user, isManager } = useApp();
+  const { user, isManager, timer } = useApp();
   const { data: d } = useLoad('/dashboard');
   const now = useNow(60000);
   const nav = useNavigate();
@@ -41,14 +41,14 @@ export default function Dashboard() {
 
       {/* KPI — только то, что требует действий сегодня */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 stagger">
-        <Stat featured to="/projects" label="Открытые задачи" value={t.open || 0}
+        <Stat featured to="/projects?view=list&filter=open" label="Открытые задачи" value={t.open || 0}
           sub={`${t.in_progress || 0} в работе · ${t.unassigned || 0} без исполнителя`} />
-        <Stat to="/projects" label="Просрочено" value={t.overdue || 0} tone={t.overdue ? 'red' : undefined}
+        <Stat to="/projects?view=list&filter=overdue" label="Просрочено" value={t.overdue || 0} tone={t.overdue ? 'red' : undefined}
           sub={<span className={t.due_soon ? 'text-amber-700' : ''}>{t.due_soon || 0} со сроком в ближайшие 3 дня</span>} />
-        <Stat to="/tickets" label="Открытые заявки" value={d.tickets.open || 0}
+        <Stat to="/tickets?filter=open" label="Открытые заявки" value={d.tickets.open || 0}
           sub={d.tickets.overdue ? <span className="text-red-600 font-medium">{d.tickets.overdue} просрочено по SLA</span> : 'просроченных нет'} />
         {isManager && inv ? (
-          <Stat to="/finance/invoices" label="Ждём оплату" value={fmtMoneyShort(inv.unpaid_sum)}
+          <Stat to="/finance/invoices?tab=unpaid" label="Ждём оплату" value={fmtMoneyShort(inv.unpaid_sum)}
             sub={inv.overdue ? <span className="text-red-600 font-medium">{inv.overdue} просрочено на {fmtMoneyShort(inv.overdue_sum)}</span> : `${inv.unpaid} счетов, просроченных нет`} />
         ) : (
           <Stat to="/projects?view=time" label="Мои часы за неделю" value={fmtHours(myWeek)} sub="по учёту времени" />
@@ -62,7 +62,7 @@ export default function Dashboard() {
           <div className="overflow-x-auto px-2 pb-2">
             <table className="w-full">
               <thead><tr className="text-[12px] text-ink-3">
-                <th className="text-left font-medium px-3 py-2">Организация</th>
+                <th className="text-left font-medium px-3 py-2">Проект</th>
                 <th className="text-right font-medium px-2 py-2">Открыто</th>
                 <th className="text-right font-medium px-2 py-2">В работе</th>
                 <th className="text-right font-medium px-2 py-2">Просрочено</th>
@@ -156,7 +156,7 @@ export default function Dashboard() {
           </div>
         </Card>
 
-        <TimerCard />
+        {timer ? <TimerCard /> : <Link className="chip self-start" to="/projects?view=time">Открыть табель</Link>}
       </div>
     </div>
   );

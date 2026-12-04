@@ -114,3 +114,109 @@ test('удаление проекта и задачи не уносит часы
   assert.equal(entry.task_id, t.id);
   assert.equal(entry.project_deleted, 0);
 });
+
+let workflowAdmin;
+const workflowLogin = async () => workflowAdmin ||= await login('anna@test.ru');
+
+test('частичная оплата, связанная операция и месяц договора', async () => {
+  const admin = await workflowLogin();
+  const request = async (method, url, body) => {
+    const result = await call(method, url, body, admin);
+    assert.equal(result.status, 200, JSON.stringify(result.data));
+    return result.data;
+  };
+  const client = await request('POST', '/clients', { name: 'Проверка расчётов' });
+  const contract = await request('POST', '/contracts', { client_id: client.id, title: 'Сопровождение' });
+  const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+  const items = [{ name: 'Услуга', qty: 1, price: 100 }];
+  const invoice = await request('POST', '/invoices', { client_id: client.id, date: today, items, closing_month: '2020-05', closing_contract_id: contract.id });
+  const received = async () => (await request('GET', '/invoice-receipts')).total;
+  const before = await received();
+  await request('POST', '/invoices/' + invoice.id + '/payments', { date: '2000-01-01', amount: 25 });
+  await request('POST', '/invoices/' + invoice.id + '/payments', { date: today, amount: 50 });
+  assert.equal(await received(), before + 50);
+  const paid = await request('POST', '/invoices/' + invoice.id + '/payments', { date: today, amount: 25 });
+  assert.equal(await received(), before + 75);
+  const transaction = (await request('GET', '/transactions')).find((t) => t.id === paid.payments.at(-1).transaction_id);
+  assert.equal(transaction.invoice_id, invoice.id);
+  assert.equal((await call('DELETE', '/transactions/' + transaction.id, null, admin)).status, 400);
+  const rows = (await request('GET', '/closing?month=2020-05')).rows;
+  assert.equal(rows.find((r) => r.contract_id === contract.id).invoices[0].id, invoice.id);
+  await request('PUT', '/invoices/' + invoice.id + '/closing', { month: '2020-06' });
+  const old = await request('GET', '/closing?month=2020-05');
+  assert.ok(old.rows.every((r) => !r.invoices.some((i) => i.id === invoice.id)));
+  const other = await request('POST', '/clients', { name: 'Другой плательщик' });
+  const invalid = await call('POST', '/invoices', { client_id: other.id, items, closing_month: '2020-05', closing_contract_id: contract.id }, admin);
+  assert.equal(invalid.status, 400);
+  assert.equal((await request('GET', '/invoices?client_id=' + other.id)).length, 0);
+});
+
+test('отчётная дата остаётся у часов после удаления и восстановления задачи', async () => {
+  const admin = await workflowLogin();
+  const post = async (url, body) => (await call('POST', url, body, admin)).data;
+  const client = await post('/clients', { name: 'Отчётное время' });
+  const project = await post('/projects', { name: 'Объект', client_id: client.id });
+  const contract = await post('/contracts', { client_id: client.id, project_id: project.id, title: 'Часы' });
+  const task = await post('/tasks', { project_id: project.id, title: 'Настройка', description: 'Проверка' });
+  await post('/time', { task_id: task.id, project_id: project.id, started_at: '2026-11-02T09:00:00Z', duration_sec: 3600 });
+  assert.equal((await call('PUT', '/tasks/' + task.id, { report_date: '2026-10-25' }, admin)).status, 200);
+  const check = async () => {
+    const r = await call('GET', '/reports/client?from=2026-10-01&to=2026-10-31&client_id=' + client.id, null, admin);
+    assert.equal(r.data.total_sec, 3600);
+    assert.equal(r.data.work[0].report_date, '2026-10-25');
+    const k = await call('GET', '/contracts/' + contract.id + '?month=2026-11', null, admin);
+    assert.equal(k.data.usage.used_hours, 0);
+  };
+  await check();
+  await call('DELETE', '/tasks/' + task.id, null, admin);
+  await check();
+  const trash = (await call('GET', '/trash', null, admin)).data.find((x) => x.entity === 'task' && x.entity_id === task.id);
+  await post('/trash/' + trash.id + '/restore', {});
+  await check();
+});
+
+test('PDF в кабинете виден после публикации, только своему клиенту, до отзыва', async () => {
+  const admin = await workflowLogin();
+  const makeClient = async (email) => {
+    const client = (await call('POST', '/clients', { name: email }, admin)).data;
+    const account = (await call('POST', '/clients/' + client.id + '/portal-users', { name: 'Получатель', email }, admin)).data;
+    const session = await call('POST', '/auth/login', { email, password: account.password });
+    assert.equal(session.status, 200);
+    return { client, cookie: session.cookie };
+  };
+  const owner = await makeClient('first@example.test');
+  const other = await makeClient('second@example.test');
+  const invoice = (await call('POST', '/invoices', { client_id: owner.client.id, items: [{ name: 'Работа', qty: 1, price: 100 }] }, admin)).data;
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(path.join(DIR, 'crm.db'));
+  const name = 'test.pdf';
+  const content = '%PDF-1.4 test fixture';
+  fs.writeFileSync(path.join(DIR, 'uploads', name), content);
+  const file = db.prepare('INSERT INTO files(name, stored, mime) VALUES(?,?,?)').run(name, name, 'application/pdf').lastInsertRowid;
+  const doc = db.prepare("INSERT INTO documents(kind, number, date, invoice_id, client_id, pdf_file_id) VALUES('invoice','1','2026-10-10',?,?,?)").run(invoice.id, owner.client.id, file).lastInsertRowid;
+  const upd = db.prepare("INSERT INTO documents(kind, number, date, invoice_id, client_id, xml_file_id) VALUES('upd','2','2026-10-10',?,?,?)").run(invoice.id, owner.client.id, file).lastInsertRowid;
+  db.close();
+  const pdf = (user) => call('GET', '/portal/invoice-pdf/' + doc, null, user.cookie);
+  const publish = (visible) => call('PUT', '/documents/' + doc + '/visibility', { visible }, admin);
+  assert.equal((await pdf(owner)).status, 404);
+  assert.equal((await publish(true)).status, 200);
+  assert.equal((await pdf(owner)).data, content);
+  assert.equal((await pdf(other)).status, 404);
+  assert.equal((await call('GET', '/files/' + file, null, owner.cookie)).status, 403);
+  const list = await call('GET', '/portal/invoices', null, owner.cookie);
+  assert.equal(list.data[0].copies[0].id, Number(doc));
+  assert.equal((await call('PUT', '/documents/' + upd + '/visibility', { visible: true }, admin)).status, 404);
+  assert.equal((await call('PUT', '/documents/' + upd + '/diadoc', { sent: true }, admin)).status, 200);
+  const docs = (await call('GET', '/documents?invoice_id=' + invoice.id, null, admin)).data;
+  assert.ok(docs.find((d) => d.kind === 'upd').diadoc_sent_at);
+  assert.equal((await publish(false)).status, 200);
+  assert.equal((await pdf(owner)).status, 404);
+  await call('POST', '/users', { name: 'Сотрудник', role: 'member', email: 'member@test.ru', password: 'password-123' }, admin);
+  const memberLogin = await call('POST', '/auth/login', { email: 'member@test.ru', password: 'password-123' });
+  assert.equal(memberLogin.status, 200, JSON.stringify(memberLogin.data));
+  const member = memberLogin.cookie;
+  assert.equal((await call('GET', '/invoice-receipts', null, member)).status, 403);
+  assert.equal((await call('GET', '/closing?month=2026-10', null, member)).status, 403);
+  const search = (await call('GET', '/search?q=' + invoice.number, null, member)).data;
+  assert.ok(!search.some((r) => r.kind === 'invoice'));
+});

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Plus, Search, X, Receipt, Wallet, AlertTriangle, CheckCircle2, Repeat, Pencil, Ban, RotateCcw, Trash2, Banknote, Users, Pause, Play } from 'lucide-react';
 import { useApp, useLoad, useStored } from '../lib/store';
@@ -19,15 +19,19 @@ export default function Invoices() {
   const { data, reload } = useLoad('/invoices');
   const { isManager } = useApp();
   const [params, setParams] = useSearchParams();
-  const [tab0, setTab] = useStored('crm.invoices.tab', 'unpaid');
-  const tab = tab0 === 'schedules' ? 'unpaid' : tab0;
+  const [tab, setTab] = useStored('crm.invoices.tab', 'unpaid');
+  const { data: receipts } = useLoad('/invoice-receipts');
   const [q, setQ] = useState('');
-  const [openId, setOpenId] = useState(null);
+  const openId = Number(params.get('open')) || null;
+  const setOpenId = (id) => setParams(id ? { open: String(id) } : {});
   const [form, setForm] = useState(null);
   useEffect(() => {
-    const o = Number(params.get('open'));
-    if (o) { setOpenId(o); setParams({}, { replace: true }); }
-  }, [params, setParams]);
+    if (params.get('tab') === 'unpaid') {
+      setTab('unpaid');
+      setQ('');
+      setParams((p) => { const next = new URLSearchParams(p); next.delete('tab'); return next; }, { replace: true });
+    }
+  }, [params, setParams, setTab]);
 
   const list = useMemo(() => {
     const ql = q.trim().toLowerCase();
@@ -38,7 +42,6 @@ export default function Invoices() {
   const month = todayStr().slice(0, 7);
   const debt = data.reduce((a, i) => a + i.debt, 0);
   const overdue = data.filter((i) => i.status === 'overdue');
-  const paidMonth = data.filter((i) => i.paid_at && i.paid_at.startsWith(month)).reduce((a, i) => a + i.paid, 0);
   const issuedMonth = data.filter((i) => !i.cancelled && i.date.startsWith(month));
   const counts = Object.fromEntries(Object.keys(TABS).map((k) => [k, data.filter((i) => inTab(i, k)).length]));
 
@@ -49,13 +52,13 @@ export default function Invoices() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         <Stat label="Ждём оплату" value={fmtMoneyShort(debt)} sub={`${data.filter((i) => i.debt > 0).length} ${plural(data.filter((i) => i.debt > 0).length, 'счёт', 'счёта', 'счетов')}`} icon={Wallet} featured />
         <Stat label="Просрочено" value={fmtMoneyShort(overdue.reduce((a, i) => a + i.debt, 0))} sub={`${overdue.length} ${plural(overdue.length, 'счёт', 'счёта', 'счетов')}`} icon={AlertTriangle} tone={overdue.length ? 'red' : undefined} />
-        <Stat label="Оплачено в этом месяце" value={fmtMoneyShort(paidMonth)} icon={CheckCircle2} />
+        <Stat label="Поступило по счетам за месяц" value={receipts ? fmtMoneyShort(receipts.total) : '…'} icon={CheckCircle2} />
         <Stat label="Выставлено в этом месяце" value={fmtMoneyShort(issuedMonth.reduce((a, i) => a + i.total, 0))} sub={`${issuedMonth.length} ${plural(issuedMonth.length, 'счёт', 'счёта', 'счетов')}`} icon={Receipt} />
       </div>
       <Segmented className="w-fit" value={tab} onChange={setTab} items={[...Object.entries(TABS).map(([value, label]) => ({ value, label, count: counts[value], tone: value === 'overdue' ? 'red' : undefined })),
-        { value: 'debtors', label: 'Должники', icon: Users }]} />
+        { value: 'debtors', label: 'Должники', icon: Users }, { value: 'schedules', label: 'Расписание', icon: Repeat }]} />
       <div className="mt-4">
-        {tab === 'debtors' ? <Debtors /> : (<>
+        {tab === 'schedules' ? <Schedules /> : tab === 'debtors' ? <Debtors /> : (<>
           <div className={cx('flex items-center gap-1.5 h-9 px-3 rounded-full border bg-panel w-fit mb-3', q ? 'border-violet/40' : 'border-line')}>
             <Search size={15} className="text-ink-3" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Номер, клиент, сделка" className="outline-none text-[13px] w-52 bg-transparent" />
@@ -94,23 +97,34 @@ export default function Invoices() {
           )}
         </>)}
       </div>
-      <InvoiceDrawer id={openId} onClose={() => setOpenId(null)} onEdit={setForm} onChanged={reload} />
+      <InvoiceDrawer key={openId || 0} initialPayment={params.get('payment') === '1'} id={openId} onClose={() => setOpenId(null)} onEdit={setForm} onChanged={reload} />
       {form && <InvoiceModal invoice={form} onClose={() => setForm(null)} onSaved={(inv) => { reload(); setOpenId(inv.id); }} />}
     </div>
   );
 }
 
 /* ---------- Карточка счёта ---------- */
-export function InvoiceDrawer({ id, onClose, onEdit, onChanged }) {
+export function InvoiceDrawer({ id, onClose, onEdit, onChanged, initialPayment = false }) {
   const { toast, bump, isManager, version } = useApp();
   const [inv, setInv] = useState(null);
   const [pay, setPay] = useState(null);
+  const savingPayment = useRef(false);
   useEffect(() => { if (id) api.get(`/invoices/${id}`).then(setInv).catch((e) => toast(e.message, 'error')); else { setInv(null); setPay(null); } }, [id, version, toast]);
+  const [autoPay, setAutoPay] = useState(initialPayment);
+  useEffect(() => {
+    if (autoPay && inv) {
+      if (!inv.cancelled && inv.debt > 0) setPay({ amount: inv.debt, date: todayStr(), note: '', to_finance: true });
+      setAutoPay(false);
+    }
+  }, [autoPay, inv]);
   if (!id) return null;
   const changed = (x) => { setInv(x); onChanged?.(); bump(); };
   const call = async (p, msg) => { try { const r = await p; if (r?.id) changed(r); if (msg) toast(msg); return r; } catch (e) { toast(e.message, 'error'); } };
   const addPayment = async () => {
+    if (savingPayment.current) return;
+    savingPayment.current = true;
     const r = await call(api.post(`/invoices/${id}/payments`, { amount: +pay.amount, date: pay.date, note: pay.note, to_finance: pay.to_finance }), 'Оплата записана');
+    savingPayment.current = false;
     if (r) setPay(null);
   };
   const remove = async () => { try { await api.del(`/invoices/${id}`); toast('Счёт удалён'); onChanged?.(); bump(); onClose(); } catch (e) { toast(e.message, 'error'); } };
@@ -223,7 +237,7 @@ export function InvoiceModal({ invoice, onClose, onSaved }) {
     if (!f.client_id) return toast('Выберите клиента', 'error');
     if (!items.length) return toast('Добавьте позиции', 'error');
     const bad = badItem(items); if (bad) return toast(bad, 'error');
-    const body = { number: f.number || null, company_id: f.company_id ? +f.company_id : null, client_id: +f.client_id, deal_id: f.deal_id ? +f.deal_id : null,
+    const body = { closing_month: f.closing_month, closing_contract_id: f.closing_contract_id, number: f.number || null, company_id: f.company_id ? +f.company_id : null, client_id: +f.client_id, deal_id: f.deal_id ? +f.deal_id : null,
       date: f.date, due_date: f.due_date || null, vat_mode: f.vat_mode, title: f.title || null, notes: f.notes || null, period: f.period || null, items: itemsBody(items) };
     try {
       const inv = f.id ? await api.put(`/invoices/${f.id}`, body) : await api.post('/invoices', body);
@@ -236,7 +250,7 @@ export function InvoiceModal({ invoice, onClose, onSaved }) {
       <div className="space-y-5" onKeyDown={(e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }}>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
           <Field label="Клиент" className="col-span-2"><ClientSelect value={f.client_id} onChange={set('client_id')} placeholder="Выберите клиента" /></Field>
-          <Field label="От компании" className="col-span-2"><Select value={f.company_id} onChange={set('company_id')} placeholder="—" search options={companies.map((c) => ({ value: c.id, label: c.name, hint: c.inn ? `ИНН ${c.inn}` : undefined }))} /></Field>
+          <Field label="От компании" hint={<a target="_blank" rel="noreferrer" className="text-violet" href="/settings/companies">Открыть реквизиты компании ↗</a>} className="col-span-2"><Select value={f.company_id} onChange={set('company_id')} placeholder="—" search options={companies.map((c) => ({ value: c.id, label: c.name, hint: c.inn ? `ИНН ${c.inn}` : undefined }))} /></Field>
           <Field label="Номер" hint={f.id ? undefined : 'Пусто — следующий по порядку'}><input className="input" value={f.number || ''} onChange={set('number')} placeholder="авто" /></Field>
           <Field label="Дата"><input type="date" className="input" value={f.date || ''} onChange={set('date')} /></Field>
           <Field label="Оплатить до"><input type="date" className="input" value={f.due_date || ''} onChange={set('due_date')} /></Field>
@@ -348,7 +362,7 @@ function ScheduleModal({ s, onClose, onSaved }) {
       <div className="space-y-5">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
           <Field label="Клиент" className="col-span-2"><ClientSelect value={f.client_id} onChange={set('client_id')} placeholder="Выберите клиента" /></Field>
-          <Field label="От компании" className="col-span-2"><Select value={f.company_id} onChange={set('company_id')} placeholder="—" options={companies.map((c) => ({ value: c.id, label: c.name }))} /></Field>
+          <Field label="От компании" hint={<a target="_blank" rel="noreferrer" className="text-violet" href="/settings/companies">Открыть реквизиты компании ↗</a>} className="col-span-2"><Select value={f.company_id} onChange={set('company_id')} placeholder="—" options={companies.map((c) => ({ value: c.id, label: c.name }))} /></Field>
           <Field label="Назначение" className="col-span-2"><input className="input" value={f.title || ''} onChange={set('title')} placeholder="Абонентское обслуживание" /></Field>
           <Field label="Число месяца"><input type="number" min="1" max="31" className="input" value={f.monthday} onChange={set('monthday')} /></Field>
           <Field label="Раз в N месяцев"><input type="number" min="1" max="12" className="input" value={f.every} onChange={set('every')} /></Field>

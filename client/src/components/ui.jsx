@@ -436,7 +436,12 @@ export function PageHeader({ title, subtitle, actions, icons }) {
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2 reveal-sub">{actions}</div>}
       </div>
-      {hub && hub.tabs.length > 1 && <div className="mt-4"><Tabs tabs={hub.tabs} value={hub.value} onChange={hub.onChange} /></div>}
+      {hub && hub.tabs.length > 1 && <div className="mt-4">{hub.grouped ? <label className="block max-w-sm text-[13px] text-ink-2">Раздел настроек
+        <select className="input mt-1" value={hub.value} onChange={(e) => hub.onChange(e.target.value)}>
+          {['Организация', 'Документы и справочники'].map((group) => <optgroup key={group} label={group}>
+            {hub.tabs.filter((t) => (t.group || 'Организация') === group).map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </optgroup>)}
+        </select></label> : <Tabs tabs={hub.tabs} value={hub.value} onChange={hub.onChange} />}</div>}
     </div>
   );
 }

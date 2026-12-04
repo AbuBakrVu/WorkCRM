@@ -19,15 +19,15 @@ export default function Clients() {
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [type, setType] = useState(null);
-  const [openId, setOpenId] = useState(null);
+  const openId = Number(params.get('open')) || null;
+  const setOpenId = (id) => setParams(id ? { open: String(id) } : {});
   const [form, setForm] = useState(null); // null | {} | client
   const [tab, setTab] = useStored('crm.clients.tab', 'list');
   const [importing, setImporting] = useState(false);
 
   useEffect(() => {
-    const o = params.get('open'); if (o) setOpenId(Number(o));
     if (params.get('new')) setForm({});
-    if (o || params.get('new')) setParams({}, { replace: true });
+    if (params.get('new')) setParams({}, { replace: true });
   }, [params, setParams]);
 
   const list = useMemo(() => (data || []).filter((c) => (!type || c.type === type)
@@ -114,9 +114,9 @@ function ClientDrawer({ id, onClose, onEdit }) {
             </div>
           )}
           {c.notes && <p className="text-[13px] text-ink-2 bg-canvas rounded-xl p-3 whitespace-pre-wrap">{c.notes}</p>}
-          <Section title="Проекты" items={c.projects} render={(p) => <><span className="flex-1 truncate">{p.name}</span><StatusDot color={PROJECT_STATUS[p.status].color} label={PROJECT_STATUS[p.status].label} /></>} />
-          <Section title="Сделки" items={c.deals} render={(d) => <><span className="flex-1 truncate">{d.title}</span><span className="tabular text-ink-2 mr-3">{fmtMoney(d.amount)}</span><StatusDot color={DEAL_STAGE[d.stage].color} label={DEAL_STAGE[d.stage].label} /></>} />
-          <Section title="Заявки" items={c.tickets} render={(t) => <><span className="text-ink-3 tabular w-10">#{t.id}</span><span className="flex-1 truncate">{t.title}</span><StatusDot color={TICKET_STATUS[t.status].color} label={TICKET_STATUS[t.status].label} /></>} />
+          <Section title="Проекты" items={c.projects} render={(p) => <><Link className="flex-1 truncate hover:text-violet" to={`/projects?open=${p.id}`}>{p.name}</Link><StatusDot color={PROJECT_STATUS[p.status].color} label={PROJECT_STATUS[p.status].label} /></>} />
+          <Section title="Сделки" items={c.deals} render={(d) => <><Link className="flex-1 truncate hover:text-violet" to={`/pipeline?open=${d.id}`}>{d.title}</Link><span className="tabular text-ink-2 mr-3">{fmtMoney(d.amount)}</span><StatusDot color={DEAL_STAGE[d.stage].color} label={DEAL_STAGE[d.stage].label} /></>} />
+          <Section title="Заявки" items={c.tickets} render={(t) => <><span className="text-ink-3 tabular w-10">#{t.id}</span><Link className="flex-1 truncate hover:text-violet" to={`/tickets?open=${t.id}`}>{t.title}</Link><StatusDot color={TICKET_STATUS[t.status].color} label={TICKET_STATUS[t.status].label} /></>} />
  {isManager && c.invoices && <Section title={<>Счета{c.debt > 0 && <span className="ml-2 text-[12.5px] font-medium text-amber-600">долг {fmtMoney(c.debt)}</span>}</>} items={c.invoices} render={(i) => <>
             <Link to={`/finance/invoices?open=${i.id}`} className="flex-1 flex items-center gap-2 min-w-0 hover:text-violet"><span className="font-semibold w-14">№ {i.number}</span><span className="text-ink-3 w-16">{fmtDate(i.date)}</span><span className="truncate">{i.title || i.deal_title || ''}</span></Link>
             <span className="tabular text-ink-2 mr-3">{fmtMoney(i.total)}</span><StatusDot color={INVOICE_STATUS[i.status].color} label={INVOICE_STATUS[i.status].label} /></>} />}

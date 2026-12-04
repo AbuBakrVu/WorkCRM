@@ -9,6 +9,7 @@ import './routes/deals.js';
 import './routes/invoices.js';
 import './routes/admin.js';
 import './routes/documents.js';
+import './routes/closing.js';
 import './routes/infra.js';
 import './routes/portal.js';
 import './routes/import.js';

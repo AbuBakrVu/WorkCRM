@@ -23,7 +23,7 @@ const NAV = [
     { to: '/clients', label: 'Клиенты', icon: Building2 },
     { to: '/pipeline', label: 'Воронка сделок', icon: Handshake },
   ] },
-  { section: 'Деньги', manager: true, items: [
+  { section: '', manager: true, items: [
     { to: '/finance', label: 'Финансы', icon: Wallet, badge: 'invoices' },
   ] },
 ];
@@ -77,7 +77,7 @@ export default function Layout() {
     <aside className={cx('sb', open && 'sb-open', mobile && 'anim-slide-left')} onClick={mobile ? (e) => e.stopPropagation() : undefined}>
       {/* Профиль */}
       <div className="sb-profile">
-      <button onClick={() => nav('/settings')} className="flex items-center gap-3 flex-1 min-w-0 text-left" title="Профиль и настройки">
+      <button onClick={() => nav('/settings/profile')} className="flex items-center gap-3 flex-1 min-w-0 text-left" title="Личный профиль">
         <span className="relative shrink-0">
           <Avatar user={user} size={44} ring={false} />
           <span className="absolute bottom-0 right-0 size-3 rounded-full bg-emerald-500 ring-2 ring-panel" />
@@ -99,7 +99,7 @@ export default function Layout() {
       <nav className="sb-nav">
         {items.map((s, k) => (
           <div key={s.section} className="contents">
-            <div className={cx('sb-sec', k === 0 && 'sb-sec-first')}><span className="sb-fade">{s.section}</span></div>
+            {s.section && <div className={cx('sb-sec', k === 0 && 'sb-sec-first')}><span className="sb-fade">{s.section}</span></div>}
             {s.items.filter((i) => !i.manager || isManager).map(navItem)}
           </div>
         ))}
@@ -119,7 +119,7 @@ export default function Layout() {
         <button className="sb-action sb-theme" onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))} title={theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}>
               <Moon className="moon" size={19} strokeWidth={1.75} /><Sun className="sun" size={19} strokeWidth={1.75} />
             </button>
-        <button className="sb-action" onClick={() => nav('/settings')} title="Настройки"><Settings size={19} strokeWidth={1.75} /></button>
+        <button className="sb-action" onClick={() => nav('/settings/team')} title="Настройки организации"><Settings size={19} strokeWidth={1.75} /></button>
         <button className="sb-action" onClick={() => nav('/projects?newtask=1')} title="Новая задача"><Plus size={20} strokeWidth={1.75} /></button>
         <button className="sb-action" onClick={logout} title="Выйти"><LogOut size={19} strokeWidth={1.75} /></button>
       </div>
@@ -262,8 +262,9 @@ const KIND = {
   project: { icon: FolderKanban, label: 'Проект', url: (r) => `/projects?open=${r.id}`, sub: (r) => PROJECT_STATUS[r.sub]?.label },
   ticket: { icon: Ticket, label: 'Заявка', url: (r) => `/tickets?open=${r.id}`, sub: (r) => `#${r.id} · ${TICKET_STATUS[r.sub]?.label}` },
   client: { icon: Building2, label: 'Клиент', url: (r) => `/clients?open=${r.id}`, sub: (r) => r.sub },
-  deal: { icon: Handshake, label: 'Сделка', url: () => '/pipeline', sub: (r) => DEAL_STAGE[r.sub]?.label },
+  deal: { icon: Handshake, label: 'Сделка', url: (r) => `/pipeline?open=${r.id}`, sub: (r) => DEAL_STAGE[r.sub]?.label },
   task: { icon: ListTodo, label: 'Задача', url: (r) => `/projects?open=${r.project_id}&task=${r.id}`, sub: (r) => r.sub },
+  invoice: { icon: FileText, label: 'Счёт', url: (r) => `/finance/invoices?open=${r.id}`, sub: (r) => r.sub },
   asset: { icon: Monitor, label: 'Оборудование', url: (r) => `/infra/assets?open=${r.id}`, sub: (r) => r.sub },
   kb: { icon: BookOpen, label: 'База знаний', url: (r) => `/infra/kb?open=${r.id}`, sub: (r) => r.sub },
 };
@@ -276,7 +277,7 @@ function SearchModal({ open, onClose }) {
   const nav = useNavigate();
   useEffect(() => { if (open) { setQ(''); setRes([]); setTimeout(() => inputRef.current?.focus(), 10); } }, [open]);
   useEffect(() => {
-    if (q.trim().length < 2) { setRes([]); return; }
+    if ((q.trim().length < 2 && !/^\d$/.test(q.trim()))) { setRes([]); return; }
     const t = setTimeout(() => api.get(`/search?q=${encodeURIComponent(q.trim())}`).then((r) => { setRes(r); setIdx(0); }).catch(() => {}), 160);
     return () => clearTimeout(t);
   }, [q]);
@@ -305,7 +306,7 @@ function SearchModal({ open, onClose }) {
           <kbd className="text-[11px] text-ink-3 border border-line rounded px-1.5">Esc</kbd>
         </div>
         <div className="max-h-[50vh] overflow-y-auto p-2">
-          {q.trim().length < 2 ? (
+          {(q.trim().length < 2 && !/^\d$/.test(q.trim())) ? (
             <>
               <div className="px-2 py-1.5 text-[11.5px] font-medium text-ink-3">Быстрые действия</div>
               {quick.map((a) => (

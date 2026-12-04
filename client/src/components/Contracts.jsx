@@ -91,7 +91,7 @@ function ContractModal({ k, onClose, onSaved }) {
     <Modal open onClose={onClose} title={f.id ? 'Абонентский договор' : 'Новый абонентский договор'} width={600}
       footer={<>{f.id && <div className="mr-auto"><ConfirmButton onConfirm={remove} /></div>}<Button onClick={onClose}>Отмена</Button><Button variant="primary" onClick={save}>Сохранить</Button></>}>
       <div className="grid grid-cols-2 gap-3.5">
-        <Field label="Клиент"><ClientSelect value={f.client_id} onChange={set('client_id')} placeholder="—" /></Field>
+        <Field label="Клиент"><ClientSelect value={f.client_id} onChange={(v) => setF((x) => ({ ...x, client_id: v, project_id: null }))} placeholder="—" /></Field>
         <Field label="Проект" hint="Если работа по клиенту ведётся в проекте"><ProjectSelect value={f.project_id} onChange={set('project_id')} placeholder="—" initial={f.client_id ? { client_id: +f.client_id } : undefined} /></Field>
         <Field label="Название" className="col-span-2"><input className="input" value={f.title || ''} onChange={set('title')} placeholder="Абонентское обслуживание, до 20 ПК" /></Field>
         <Field label="Часов в месяц"><input type="number" min="0" step="0.5" className="input" value={f.hours_limit} onChange={set('hours_limit')} /></Field>
@@ -115,7 +115,7 @@ function ContractDrawer({ id, month, onClose }) {
   const maxH = k ? Math.max(k.hours_limit, ...k.history.map((h) => h.used_hours), 1) : 1;
   return (
     <Drawer open onClose={onClose} width={720} title={k ? `${k.client_name || k.project_name} · ${k.title || 'абонентка'}` : 'Договор'}
-      actions={k && <Button size="sm" icon={Printer} onClick={() => window.open(`/report/client?contract=${k.id}&month=${month}`, '_blank')}>Отчёт клиенту</Button>}>
+      actions={k && <Button size="sm" icon={Printer} onClick={() => window.open(`/report/client?contract=${k.id}&month=${month}`, '_blank')}>Отчёт по договору</Button>}>
       {!k ? <Spinner /> : (
         <div className="p-6 space-y-6">
           <div className="grid grid-cols-3 gap-3">

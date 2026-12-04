@@ -17,7 +17,7 @@ import { ImportModal } from '../components/Import';
 import { TaskKanban, ProjectGantt } from '../components/ProjectViews';
 import CalendarView from './Calendar';
 import TimeTracker from './TimeTracker';
-import { Schedules } from './Invoices';
+import { TaskTemplatesSettings } from '../components/TaskTemplates';
 
 export default function Projects() {
   const { users, bump, toast, startTimer, startWork, askWork, isManager } = useApp();
@@ -36,12 +36,15 @@ export default function Projects() {
   const [taskForm, setTaskForm] = useState(null);      // { projectId } | null
   const [projectForm, setProjectForm] = useState(null); // {} — новый, project — редактирование
   const [importing, setImporting] = useState(false);
+  const [dashboardFilter, setDashboardFilter] = useState(false);
   const [addTime, setAddTime] = useState(false); // из быстрого меню «Добавить время»
 
   // Переходы из поиска, дашборда, избранного: ?open=<проект>&task=<задача>&new=1
   useEffect(() => {
     const o = Number(params.get('open')); const t = Number(params.get('task'));
     if (o) {
+      setDashboardFilter(false);
+      setView('list'); setOnlyStarred(false); setFilter('all'); setQ(''); setEmp(null);
       setExpanded((e) => (e.includes(o) ? e : [...e, o]));
       setTimeout(() => document.getElementById(`project-${o}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
     }
@@ -49,9 +52,14 @@ export default function Projects() {
     if (params.get('new')) setProjectForm({});
     if (params.get('newtask')) setTaskForm({ projectId: o || null });
     const v = params.get('view'); if (v) setView(v);
+    const requestedFilter = params.get('filter');
+    if (Object.hasOwn(TASK_FILTERS, requestedFilter)) {
+      setDashboardFilter(true);
+      setFilter(requestedFilter); setQ(''); setEmp(null); setOnlyStarred(false);
+    }
     if (params.get('addtime')) setAddTime(true);
     if (o || t || v || params.get('new') || params.get('newtask')) setParams({}, { replace: true });
-  }, [params, setParams, setExpanded, setView]);
+  }, [params, setParams, setExpanded, setView, setFilter]);
 
   const today = todayStr();
   const userMap = useMemo(() => Object.fromEntries(users.map((u) => [u.id, u])), [users]);
@@ -83,16 +91,20 @@ export default function Projects() {
   }, [tasks]);
 
   const list = useMemo(() => projects.filter((p) => {
+    if ((dashboardFilter || filter === 'overdue') && !byProject[p.id]?.length) return false;
     if (onlyStarred && !starred.includes(p.id)) return false;
     if (ql || emp) return p.name.toLowerCase().includes(ql) && !emp ? true : !!byProject[p.id]?.length;
     return true;
   }).sort((a, b) => (b.status !== 'done') - (a.status !== 'done') || (counts[b.id]?.overdue || 0) - (counts[a.id]?.overdue || 0) || a.name.localeCompare(b.name, 'ru')),
-  [projects, onlyStarred, starred, ql, emp, byProject, counts]);
+  [projects, dashboardFilter, filter, onlyStarred, starred, ql, emp, byProject, counts]);
 
   const filterCounts = useMemo(() => Object.fromEntries(Object.keys(TASK_FILTERS).map((k) =>
     [k, tasks.filter((t) => TASK_FILTERS[k].test(t, today) && (!emp || t.assignee_id === emp)).length])), [tasks, today, emp]);
 
-  const toggle = (id) => setExpanded((e) => (e.includes(id) ? e.filter((x) => x !== id) : [...e, id]));
+  const toggle = (id) => {
+    if (dashboardFilter) { setDashboardFilter(false); setExpanded(list.filter((p) => p.id !== id).map((p) => p.id)); }
+    else setExpanded((e) => (e.includes(id) ? e.filter((x) => x !== id) : [...e, id]));
+  };
   const searching = !!(ql || emp);
 
   const patchTask = async (id, body) => {
@@ -127,12 +139,12 @@ export default function Projects() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-[26px] leading-tight font-bold tracking-[-0.02em]"><span className="reveal"><span>Проекты</span></span></h1>
-            <span title="Проект — это организация, которую вы обслуживаете. Нажмите на проект, чтобы увидеть его задачи." className="text-ink-3"><Info size={17} /></span>
+            <span title="Проект объединяет работы по объекту или направлению. Нажмите на проект, чтобы увидеть его задачи." className="text-ink-3"><Info size={17} /></span>
             <button onClick={() => setOnlyStarred((v) => !v)} title={onlyStarred ? 'Показать все проекты' : 'Только избранные'}>
               <Star size={17} className={cx('text-ink-3', onlyStarred && 'fill-amber-400 text-amber-400')} />
             </button>
           </div>
-          <p className="text-ink-3 text-[13.5px] mt-0.5 reveal-sub">Организации, которые вы обслуживаете, и задачи по каждой из них.</p>
+          <p className="text-ink-3 text-[13.5px] mt-0.5 reveal-sub">Объекты, направления работ и задачи по каждому проекту.</p>
         </div>
         <div className="flex items-center gap-2">
           {isManager && <Button icon={Upload} onClick={() => setImporting(true)}>Импорт задач</Button>}
@@ -141,14 +153,16 @@ export default function Projects() {
         </div>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap items-end gap-x-6">
         <Tabs value={view} onChange={setView} tabs={[
           { value: 'list', label: 'Проекты и задачи', icon: List },
           { value: 'kanban', label: 'Канбан задач', icon: Kanban },
           { value: 'gantt', label: 'Диаграмма Ганта', icon: ChartGantt },
           { value: 'calendar', label: 'Календарь', icon: CalendarDays },
+        ]} />
+        <Tabs value={view} onChange={setView} tabs={[
           { value: 'time', label: 'Учёт времени', icon: Clock },
-          { value: 'recurring', label: 'Автоматизация', icon: Repeat },
+          { value: 'recurring', label: 'Повторяющиеся задачи', icon: Repeat },
         ]} />
       </div>
 
@@ -156,7 +170,7 @@ export default function Projects() {
       {(view === 'list' || view === 'kanban') && (
         <div className="flex flex-wrap items-center gap-2 mt-4">
           {view === 'list' && (
-            <Segmented value={filter} onChange={setFilter}
+            <Segmented value={filter} onChange={(v) => { setDashboardFilter(false); setFilter(v); }}
               items={Object.entries(TASK_FILTERS).map(([k, f]) => ({ value: k, label: f.label, count: filterCounts[k], tone: k === 'overdue' ? 'red' : undefined }))} />
           )}
           <div className={cx('flex items-center gap-1.5 h-9 px-3 rounded-full border bg-panel', q ? 'border-violet/40' : 'border-line')}>
@@ -192,11 +206,11 @@ export default function Projects() {
             </Popover>
           )}
           <SavedViews page="projects" state={{ filter, q, emp, kProject }}
-            apply={(v) => { if (v.filter) setFilter(v.filter); setQ(v.q || ''); setEmp(v.emp ?? null); setKProject(v.kProject ?? null); }} />
+            apply={(v) => { setDashboardFilter(false); if (v.filter) setFilter(v.filter); setQ(v.q || ''); setEmp(v.emp ?? null); setKProject(v.kProject ?? null); }} />
           {view === 'list' && (
             <div className="ml-auto flex items-center gap-1">
-              <button className="chip" onClick={() => setExpanded(list.map((p) => p.id))} title="Развернуть все"><ChevronsUpDown size={15} />Развернуть</button>
-              <button className="chip" onClick={() => setExpanded([])} title="Свернуть все"><ChevronsDownUp size={15} />Свернуть</button>
+              <button className="chip" onClick={() => { setDashboardFilter(false); setExpanded(list.map((p) => p.id)); }} title="Развернуть все"><ChevronsUpDown size={15} />Развернуть</button>
+              <button className="chip" onClick={() => { setDashboardFilter(false); setExpanded([]); }} title="Свернуть все"><ChevronsDownUp size={15} />Свернуть</button>
             </div>
           )}
         </div>
@@ -205,7 +219,7 @@ export default function Projects() {
       {/* Контент */}
       <div className="mt-4">
         {loading && !projectsData ? <Spinner /> : projects.length === 0 ? (
-          <Card><Empty icon={FolderKanban} title="Проектов пока нет" text="Создайте проект для каждой организации, которую обслуживаете, и добавляйте в него задачи"
+          <Card><Empty icon={FolderKanban} title="Проектов пока нет" text="Создайте проект и добавьте в него задачи"
             action={<Button variant="primary" icon={Plus} onClick={() => setProjectForm({})}>Новый проект</Button>} /></Card>
         ) : view === 'list' ? (
           list.length === 0 ? <Card><Empty icon={Search} title="Ничего не найдено" text="Измените поиск или фильтр" /></Card> : (
@@ -213,7 +227,7 @@ export default function Projects() {
               {list.map((p) => (
                 <ProjectBlock key={p.id} p={p} c={counts[p.id] || { open: 0, in_progress: 0, overdue: 0, done: 0, total: 0 }}
                   tasks={byProject[p.id] || []} filter={filter} userMap={userMap}
-                  open={searching ? !!byProject[p.id]?.length || expanded.includes(p.id) : expanded.includes(p.id)}
+                  open={dashboardFilter || searching ? !!byProject[p.id]?.length || expanded.includes(p.id) : expanded.includes(p.id)}
                   onToggle={() => toggle(p.id)} starred={starred.includes(p.id)}
                   onStar={() => setStarred((s) => (s.includes(p.id) ? s.filter((x) => x !== p.id) : [...s, p.id]))}
                   onAddTask={() => setTaskForm({ projectId: p.id })} onEdit={() => setProjectForm(p)}
@@ -232,7 +246,7 @@ export default function Projects() {
         ) : view === 'recurring' ? (<>
           <h2 className="text-[15px] font-semibold mb-2.5">Повторяющиеся задачи</h2>
           <RecurrenceList />
-          {isManager && <><h2 className="text-[15px] font-semibold mt-6 mb-2.5">Повторяющиеся счета</h2><Schedules /></>}
+          <h2 className="text-[15px] font-semibold mt-6 mb-2.5">Шаблоны задач</h2><TaskTemplatesSettings />
         </>) : (
           <TimeTracker embedded openAdd={addTime} onAddOpened={() => setAddTime(false)} />
         )}

@@ -638,6 +638,39 @@ const MIGRATIONS = [
     addColumn(d, 'users', 'tg_notify', 'INTEGER NOT NULL DEFAULT 1');
     d.exec('CREATE INDEX IF NOT EXISTS idx_tickets_chat ON tickets(messenger_chat_id)');
   },
+  // 23. Отчётные часы, закрытие месяца и явно опубликованные копии счетов
+  (d) => {
+    addColumn(d, 'time_entries', 'deleted_task_report_date', 'TEXT');
+    addColumn(d, 'documents', 'portal_visible', 'INTEGER NOT NULL DEFAULT 0');
+    addColumn(d, 'documents', 'diadoc_sent_at', 'TEXT');
+    d.exec(`CREATE INDEX idx_time_task ON time_entries(task_id);
+      CREATE TRIGGER preserve_task_report_date BEFORE DELETE ON tasks BEGIN
+        UPDATE time_entries SET deleted_task_report_date = OLD.report_date WHERE task_id = OLD.id;
+      END;
+      CREATE TRIGGER clear_detached_date AFTER UPDATE OF task_id ON time_entries WHEN NEW.task_id IS NOT NULL BEGIN
+        UPDATE time_entries SET deleted_task_report_date = NULL WHERE id = NEW.id;
+      END;
+      CREATE TABLE invoice_closings (
+        id INTEGER PRIMARY KEY,
+        invoice_id INTEGER NOT NULL UNIQUE REFERENCES invoices(id) ON DELETE CASCADE,
+        month TEXT NOT NULL,
+        contract_id INTEGER REFERENCES support_contracts(id) ON DELETE SET NULL
+      );`);
+    // Корзина ещё хранит связи с записями времени, удалёнными до обновления.
+    const saveDate = d.prepare('UPDATE time_entries SET deleted_task_report_date = ? WHERE id = ? AND task_id IS NULL');
+    function restoreDates(node) {
+      if (node.table === 'tasks') {
+        const dates = new Map(node.rows.map((t) => [t.id, t.report_date]));
+        for (const link of node.relinks) {
+          if (link.table === 'time_entries' && link.col === 'task_id') {
+            for (const [entry, task] of link.links) if (dates.get(task)) saveDate.run(dates.get(task), entry);
+          }
+        }
+      }
+      node.children.forEach(restoreDates);
+    }
+    for (const row of d.prepare('SELECT snapshot FROM trash ORDER BY id').all()) restoreDates(JSON.parse(row.snapshot));
+  },
 ];
 
 {

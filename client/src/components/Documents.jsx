@@ -99,6 +99,10 @@ export function DocumentsPanel({ source, kinds, companyId, period: initPeriod, t
   const q = source.invoice_id ? `invoice_id=${source.invoice_id}` : `deal_id=${source.deal_id}`;
   const { data: docs, reload } = useLoad(`/documents?${q}`, [q]);
   const [make, setMake] = useState(null);
+  const visibility = async (doc) => {
+    try { await api.put('/documents/' + doc.id + '/visibility', { visible: !doc.portal_visible }); reload(); }
+    catch (e) { toast(e.message, 'error'); }
+  };
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -115,6 +119,7 @@ export function DocumentsPanel({ source, kinds, companyId, period: initPeriod, t
                 <span className="text-ink-3"> · {fmtDateTime(d.created_at)}{d.with_stamp ? ' · с печатью' : ''}{d.template_name ? ` · ${d.template_name}` : ''}</span></span>
               {d.docx_file_id && <button onClick={() => download(d.docx_file_id)} className="h-7 px-2.5 rounded-full border border-line text-[12px] font-semibold text-[#2b579a] hover:bg-canvas">Word</button>}
               {d.pdf_file_id && <button onClick={() => download(d.pdf_file_id)} className="h-7 px-2.5 rounded-full border border-line text-[12px] font-semibold text-red-600 hover:bg-canvas">PDF</button>}
+              {d.kind === 'invoice' && !!d.pdf_file_id && <button className="chip" onClick={() => visibility(d)}>{d.portal_visible ? 'Скрыть из кабинета' : 'Открыть клиенту'}</button>}
               {d.xml_file_id && <button onClick={() => download(d.xml_file_id)} className="h-7 px-2.5 rounded-full border border-line text-[12px] font-semibold text-brand hover:bg-canvas">XML</button>}
             </div>
           ))}

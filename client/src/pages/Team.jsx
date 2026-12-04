@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { UserPlus, Mail, Phone } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../lib/store';
 import { api } from '../lib/api';
 import { ROLES, USER_COLORS } from '../lib/constants';
@@ -14,7 +15,7 @@ export default function Team() {
   return (
     <div>
       <PageHeader title="Команда" subtitle="Сотрудники, роли и ставки"
-        actions={isAdmin && <Button variant="primary" icon={UserPlus} onClick={() => setForm({})}>Добавить сотрудника</Button>} />
+        actions={<>{isManager && <Link className="chip" to="/finance/reports?view=team">Загрузка сотрудников</Link>}{isAdmin && <Button variant="primary" icon={UserPlus} onClick={() => setForm({})}>Добавить сотрудника</Button>}</>} />
       <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
         {users.map((u) => (
           <Card key={u.id} className={cx('p-5', !u.active && 'opacity-60', isAdmin && 'cursor-pointer hover:shadow-md transition-shadow')} onClick={() => isAdmin && setForm(u)}>

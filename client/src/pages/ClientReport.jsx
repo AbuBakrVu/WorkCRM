@@ -61,6 +61,7 @@ export default function ClientReport({ portal = false }) {
           <div>
             <div className="text-[11px] uppercase tracking-wider text-[#879088]">Отчёт о выполненных работах</div>
             <h1 className="text-[22px] font-bold mt-1 leading-tight">{who}</h1>
+            <div>{params.get('contract') ? `По договору · ${k?.title || k?.id}` : d.project ? `По проекту · ${d.project.name}` : 'По клиенту · все проекты'}</div>
             <div className="text-[#48524c] mt-1">за период с {long(d.from)} по {long(d.to)}</div>
           </div>
           {d.company && (

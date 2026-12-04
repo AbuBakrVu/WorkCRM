@@ -71,7 +71,7 @@ export function DealModal({ deal, onClose }) {
 
   return (
     <Modal open onClose={onClose} title={f?.id ? 'Сделка' : 'Новая сделка'} width={980}
-      footer={f && <>{f.id && isManager && <div className="mr-auto"><ConfirmButton onConfirm={remove} /></div>}{f.id && isManager && <Button icon={Receipt} onClick={makeInvoice}>Выставить счёт</Button>}<Button onClick={onClose}>Отмена</Button><Button variant="primary" onClick={submit}>Сохранить</Button></>}>
+      footer={f && <>{f.id && isManager && <div className="mr-auto"><ConfirmButton onConfirm={remove} /></div>}{f.id && isManager && <Button variant="primary" icon={Receipt} onClick={makeInvoice}>Выставить счёт</Button>}<Button onClick={onClose}>Отмена</Button><Button variant="primary" onClick={submit}>Сохранить</Button></>}>
       {!f ? <Spinner /> : (
         <div className="space-y-5" onKeyDown={(e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }}>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
@@ -95,6 +95,7 @@ export function DealModal({ deal, onClose }) {
 
           <ItemsEditor items={items} setItems={setItems} vatMode={f.vat_mode} setVatMode={set('vat_mode')} defVat={defVat} catalog={catalog} />
 
+          {f.id && isManager && <DocumentsPanel source={{ deal_id: f.id }} kinds={['offer']} companyId={f.company_id} title="Коммерческие предложения" />}
           {invoices.length > 0 && (
             <div>
               <h3 className="text-[14px] font-semibold mb-2">Счета по сделке</h3>
@@ -102,7 +103,7 @@ export function DealModal({ deal, onClose }) {
                 {invoices.map((i) => (
                   <button key={i.id} onClick={() => navigate(`/finance/invoices?open=${i.id}`)} className="w-full flex items-center gap-3 px-3 h-10 text-[13px] hover:bg-canvas text-left">
                     <span className="font-semibold w-16">№ {i.number}</span><span className="text-ink-3 w-24">{fmtDate(i.date, true)}</span>
-                    <span className="flex-1 tabular">{fmtRub(i.total)}</span><StatusDot color={INVOICE_STATUS[i.status].color} label={INVOICE_STATUS[i.status].label} />
+                    <span className="flex-1 tabular">{fmtRub(i.total)} · остаток {fmtRub(i.debt)}</span><StatusDot color={INVOICE_STATUS[i.status].color} label={INVOICE_STATUS[i.status].label} />
                   </button>
                 ))}
               </div>
@@ -110,7 +111,6 @@ export function DealModal({ deal, onClose }) {
           )}
 
           <Field label="Заметки"><textarea className="input" rows={3} value={f.notes || ''} onChange={set('notes')} /></Field>
-          {f.id && isManager && <DocumentsPanel source={{ deal_id: f.id }} kinds={['offer']} companyId={f.company_id} title="Коммерческие предложения" />}
           {f.id && <HistoryPanel entity="deal" id={f.id} />}
         </div>
       )}

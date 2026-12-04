@@ -44,9 +44,12 @@ export default function Tickets() {
   const now = useNow(30000);
 
   useEffect(() => {
+    if (params.get('filter') === 'open') {
+      setScope('open'); setQ(''); setAssignee(null); setPrio([]); setCat([]);
+    }
     const o = params.get('open'); if (o) setOpenId(Number(o));
     if (params.get('new')) setFormOpen({ asset_id: params.get('asset') || null, client_id: params.get('client') || null });
-    if (o || params.get('new')) setParams({}, { replace: true });
+    if (o || params.get('new') || params.has('filter')) setParams({}, { replace: true });
   }, [params, setParams]);
 
   const all = data || [];
@@ -169,7 +172,7 @@ export default function Tickets() {
         )}
       </div>
 
-      <TicketDrawer id={openId} onClose={() => setOpenId(null)} />
+      <TicketDrawer key={openId || 'closed'} id={openId} onClose={() => setOpenId(null)} />
       <TicketFormModal open={formOpen} onClose={() => setFormOpen(false)} onSaved={(t) => { bump(); setOpenId(t.id); }} />
     </div>
   );
@@ -256,8 +259,8 @@ export function TicketFormModal({ open, onClose, onSaved }) {
         <Field label="Заявитель"><input className="input" value={f.requester || ''} onChange={(e) => set('requester')(e.target.value)} /></Field>
         <Field label="Контакт заявителя"><input className="input" value={f.requester_contact || ''} onChange={(e) => set('requester_contact')(e.target.value)} placeholder="Телефон или email" /></Field>
         <Field label="Исполнитель"><Select value={f.assignee_id} onChange={set('assignee_id')} placeholder="Не назначен" search options={userOptions(users)} /></Field>
-        <Field label="Клиент"><ClientSelect value={f.client_id} onChange={set('client_id')} placeholder="—" /></Field>
-        <Field label="Проект"><ProjectSelect value={f.project_id} onChange={set('project_id')} placeholder="—" /></Field>
+        <Field label="Клиент"><ClientSelect value={f.client_id} onChange={(v) => setF((x) => ({ ...x, client_id: v, project_id: null, asset_id: null }))} placeholder="—" /></Field>
+        <Field label="Проект"><ProjectSelect clientId={f.client_id} value={f.project_id} onChange={set('project_id')} placeholder="—" /></Field>
         <Field label="Устройство"><Select value={f.asset_id} onChange={pickAsset} placeholder="—" search
           options={assets.filter((a) => !f.client_id || a.client_id === +f.client_id).map((a) => ({ value: a.id, label: a.name, hint: [a.location, a.ip].filter(Boolean).join(' · ') || a.client_name }))} /></Field>
         <Field label="Описание" className="col-span-2"><textarea className="input" rows={3} value={f.description || ''} onChange={(e) => set('description')(e.target.value)} /></Field>
@@ -272,8 +275,15 @@ function TicketDrawer({ id, onClose }) {
   const [comment, setComment] = useState('');
   const cRef = useRef(null);
   const mn = useMentions(users, comment, setComment, cRef);
-  const [internal, setInternal] = useState(false);
-  const [toClient, setToClient] = useState(true);
+  const [recipient, setRecipient] = useState('internal');
+  const modes = [
+    ...(t?.channel ? [{ value: 'chat', label: 'Ответ в ' + CHANNELS[t.channel].label }] : []),
+    ...(t?.portal_available ? [{ value: 'portal', label: 'Комментарий в кабинете клиента' }] : []),
+    { value: 'internal', label: 'Заметка для коллег' },
+  ];
+  const mode = modes.find((m) => m.value === recipient) || modes[0];
+  const internal = mode.value === 'internal';
+  const toClient = mode.value === 'chat';
   const now = useNow(30000);
   useEffect(() => { if (id) api.get(`/tickets/${id}`).then(setT).catch((e) => toast(e.message, 'error')); else setT(null); }, [id, version, toast]);
   if (!id) return null;
@@ -312,8 +322,10 @@ function TicketDrawer({ id, onClose }) {
             <Field label="Категория"><Select value={t.category} onChange={(v) => patch({ category: v })} options={Object.entries(TICKET_CATEGORY).map(([value, label]) => ({ value, label }))} /></Field>
             <Field label="Место"><input className="input" defaultValue={t.location || ''} onBlur={(e) => e.target.value !== (t.location || '') && patch({ location: e.target.value })} /></Field>
             <Field label="Заявитель"><input className="input" defaultValue={t.requester || ''} onBlur={(e) => e.target.value !== (t.requester || '') && patch({ requester: e.target.value })} /></Field>
-            <Field label="Клиент"><ClientSelect value={t.client_id} onChange={(v) => patch({ client_id: v ? +v : null })} placeholder="—" /></Field>
-            <Field label="Проект"><ProjectSelect value={t.project_id} onChange={(v) => patch({ project_id: v ? +v : null })} placeholder="—" /></Field>
+            <Field label="Клиент"><ClientSelect value={t.client_id} onChange={(v) => patch({ client_id: v ? +v : null, project_id: null, asset_id: null })} placeholder="—" /></Field>
+            <Field label="Проект"><ProjectSelect clientId={t.client_id} value={t.project_id} onChange={(v) => patch({ project_id: v ? +v : null })} placeholder="—" /></Field>
+            {t.articles?.length > 0 && <div className="col-span-2"><h3 className="text-sm font-semibold">Инструкции по устройству</h3>
+              {t.articles.map((a) => <Link className="block text-violet text-sm" key={a.id} to={`/infra/kb?open=${a.id}`}>{a.title}</Link>)}</div>}
             {t.asset_id && <div className="col-span-2 text-[13px]"><span className="text-ink-3">Устройство: </span><Link to={`/infra/assets?open=${t.asset_id}`} className="text-violet hover:underline">{t.asset_name}</Link></div>}
           </div>
           {t.requester_contact && <div className="text-[13px] text-ink-2">Контакт: {t.requester_contact}</div>}
@@ -348,17 +360,15 @@ function TicketDrawer({ id, onClose }) {
                 </div>
               ))}
             </div>
+            <Field label="Кто увидит сообщение"><Select value={mode.value} options={modes} onChange={setRecipient} /></Field>
             <form onSubmit={send} className="relative flex items-end gap-2 mt-3">
               {mn.popup('absolute bottom-full left-0 mb-2')}
               <textarea ref={cRef} rows={1} className="input resize-none py-2 leading-5" value={comment} onChange={mn.onChange} onBlur={mn.closeSoon}
                 onKeyDown={(e) => { if (mn.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(e); } }}
                 placeholder={internal ? 'Внутренний комментарий — клиент его не увидит' : t.channel && toClient ? `Ответ клиенту в ${CHANNELS[t.channel].label}…` : 'Комментарий… @ — упомянуть коллегу'} />
-              <Button variant="dark" icon={Send} type="submit">{t.channel && toClient && !internal ? 'Клиенту' : 'Отправить'}</Button>
+              <Button variant="dark" icon={Send} type="submit">{toClient ? 'Отправить в ' + CHANNELS[t.channel].label : internal ? 'Сохранить для коллег' : 'Опубликовать в кабинете'}</Button>
             </form>
-            {t.channel && !internal && <label className="flex items-center gap-2 mt-2 text-[12px] text-ink-2"><input type="checkbox" checked={toClient} onChange={(e) => setToClient(e.target.checked)} className="accent-[var(--color-brand)]" />
-              Отправить клиенту в {CHANNELS[t.channel].label}{!toClient && ' (сейчас — только комментарий в CRM)'}</label>}
-            {(t.client_id || t.channel) && <label className="flex items-center gap-2 mt-2 text-[12px] text-ink-2"><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} className="accent-[var(--color-brand)]" />
-              Внутренний комментарий (не виден клиенту и не уходит в мессенджер)</label>}
+
           </div>
           <HistoryPanel entity="ticket" id={t.id} />
           {isManager && <div className="pt-2 border-t border-line"><ConfirmButton onConfirm={remove}>Удалить заявку</ConfirmButton></div>}

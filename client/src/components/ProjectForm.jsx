@@ -81,15 +81,15 @@ export function ProjectFormModal({ open, onClose, onSaved, project, initial }) {
 }
 
 // Выбор проекта с кнопкой «+ Новый проект» в списке; initial — что подставить в новый проект (например, client_id)
-export function ProjectSelect({ value, onChange, placeholder, initial, ...rest }) {
+export function ProjectSelect({ value, onChange, placeholder, initial, clientId = initial?.client_id, ...rest }) {
   const { projects } = useApp();
   const [creating, setCreating] = useState(null);
   const [extra, setExtra] = useState(null);
   const list = extra && !projects.some((p) => p.id === extra.id) ? [...projects, extra] : projects;
   return (
     <>
-      <Select value={value} onChange={onChange} placeholder={placeholder} search options={nameOptions(list)}
-        onCreate={(q) => setCreating({ ...initial, name: q })} createLabel="Новый проект" {...rest} />
+      <Select value={value} onChange={onChange} placeholder={placeholder} search options={nameOptions(list.filter((p) => !clientId || p.client_id === Number(clientId) || p.id === Number(value)))}
+        onCreate={(q) => setCreating({ ...initial, client_id: clientId || null, name: q })} createLabel="Новый проект" {...rest} />
       <ProjectFormModal open={!!creating} initial={creating} onClose={() => setCreating(null)} onSaved={(p) => { setExtra(p); onChange(String(p.id)); }} />
     </>
   );

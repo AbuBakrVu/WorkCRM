@@ -3,6 +3,7 @@ import { nextDate, addDays, todayMsk } from '../recurrence.js';
 import { trashDelete } from '../audit.js';
 import { requireRole } from '../auth.js';
 import { api, bad, notFound, wrap, pick, insert, update, idParam } from './shared.js';
+import { assignClosing } from '../closing.js';
 import { checkVat } from './companies.js';
 import { calcItems } from '../calc.js';
 import { getDeal } from './deals.js';
@@ -74,6 +75,7 @@ function createInvoice(src, userId) {
       schedule_id: src.schedule_id || null, date, due_date: isDate(src.due_date) ? src.due_date : src.due_date === null ? null : addDays(date, 5), vat_mode,
       title: src.title || null, notes: src.notes || null, period: src.period || null, created_by: userId });
     writeInvoiceItems(id, items, vat_mode);
+    if (src.closing_month) assignClosing(id, src.closing_month, src.closing_contract_id);
     return id;
   });
 }
@@ -83,14 +85,18 @@ function recalcPaid(id) {
   update('invoices', id, { paid: Math.round(sum.s * 100) / 100, paid_at: sum.s >= inv.total - 0.005 && sum.s > 0 ? sum.d : null });
 }
 
-api.get('/invoices', wrap((req) => {
+api.get('/invoices', requireRole('admin', 'manager'), wrap((req) => {
   const where = []; const params = [];
   if (req.query.client_id) { where.push('i.client_id = ?'); params.push(Number(req.query.client_id)); }
   if (req.query.deal_id) { where.push('i.deal_id = ?'); params.push(Number(req.query.deal_id)); }
   const today = todayMsk();
   return all(`${INVOICE_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY i.date DESC, i.id DESC`, ...params).map((i) => shapeInvoice(i, today));
 }));
-api.get('/invoices/:id', wrap((req) => getInvoice(idParam(req)) || (() => { throw notFound(); })()));
+api.get('/invoice-receipts', requireRole('admin', 'manager'), wrap(() => {
+  const today = todayMsk();
+  return get('SELECT COALESCE(ROUND(SUM(amount), 2), 0) total FROM invoice_payments WHERE date BETWEEN ? AND ?', today.slice(0, 7) + '-01', today);
+}));
+api.get('/invoices/:id', requireRole('admin', 'manager'), wrap((req) => getInvoice(idParam(req)) || (() => { throw notFound(); })()));
 api.post('/invoices', requireRole('admin', 'manager'), wrap((req) => {
   const b = req.body || {};
   let src = { ...b };
@@ -114,6 +120,10 @@ api.put('/invoices/:id', requireRole('admin', 'manager'), wrap((req) => {
   if (data.vat_mode && !['above', 'included'].includes(data.vat_mode)) throw bad('Неверный режим НДС');
   if ('number' in data && !String(data.number || '').trim()) throw bad('Укажите номер счёта');
   tx(() => {
+    if ('client_id' in data && Number(data.client_id) !== Number(before.client_id)) {
+      run('UPDATE documents SET portal_visible = 0 WHERE invoice_id = ?', id);
+      run('UPDATE invoice_closings SET contract_id = NULL WHERE invoice_id = ?', id);
+    }
     update('invoices', id, data);
     if (Array.isArray(b.items)) writeInvoiceItems(id, cleanItems(b.items), data.vat_mode || before.vat_mode);
     else if (data.vat_mode && data.vat_mode !== before.vat_mode) writeInvoiceItems(id, all('SELECT name, unit, qty, price, vat_rate FROM invoice_items WHERE invoice_id = ? ORDER BY position', id), data.vat_mode);
@@ -135,7 +145,7 @@ api.post('/invoices/:id/payments', requireRole('admin', 'manager'), wrap((req) =
   if (!inv) throw notFound();
   if (inv.cancelled) throw bad('Счёт отменён');
   const amount = Math.round(Number(req.body?.amount) * 100) / 100;
-  if (!(amount > 0)) throw bad('Укажите сумму оплаты');
+  if (!Number.isFinite(amount) || !(amount > 0)) throw bad('Укажите сумму оплаты');
   const date = isDate(req.body?.date) ? req.body.date : todayMsk();
   tx(() => {
     let txId = null;
@@ -161,7 +171,7 @@ api.delete('/invoice-payments/:id', requireRole('admin', 'manager'), wrap((req) 
 }));
 
 // Дебиторка: сколько должны клиенты
-api.get('/receivables', wrap(() => {
+api.get('/receivables', requireRole('admin', 'manager'), wrap(() => {
   const today = todayMsk();
   const list = all(`${INVOICE_SELECT} WHERE i.cancelled = 0 AND i.paid < i.total - 0.005`).map((i) => shapeInvoice(i, today));
   const by = {};
@@ -205,7 +215,7 @@ export function runInvoiceSchedules() {
     } catch (e) { console.error('Повторяющийся счёт', s.id, e.message); }
   }
 }
-api.get('/invoice-schedules', wrap(() => all(`${SCHED_SELECT} ORDER BY s.active DESC, s.next_date`).map(shapeSched)));
+api.get('/invoice-schedules', requireRole('admin', 'manager'), wrap(() => all(`${SCHED_SELECT} ORDER BY s.active DESC, s.next_date`).map(shapeSched)));
 api.post('/invoice-schedules', requireRole('admin', 'manager'), wrap((req) => {
   const data = schedData(req.body || {});
   if (!data.items) throw bad('Добавьте позиции');
@@ -235,10 +245,10 @@ export const CONTRACT_SELECT = `SELECT k.*, c.name client_name, p.name project_n
 // Часы задачи с «Датой в отчёте» относятся к месяцу этой даты
 const CONTRACT_ENTRIES = `FROM time_entries e
   LEFT JOIN projects p ON p.id = e.project_id LEFT JOIN tickets t ON t.id = e.ticket_id LEFT JOIN tasks rt ON rt.id = e.task_id
-  WHERE e.ended_at IS NOT NULL AND strftime('%Y-%m', COALESCE(rt.report_date, datetime(e.started_at, '+3 hours'))) = ?
+  WHERE e.ended_at IS NOT NULL AND strftime('%Y-%m', COALESCE(rt.report_date, e.deleted_task_report_date, datetime(e.started_at, '+3 hours'))) = ?
     AND ((? IS NOT NULL AND (e.project_id = ? OR t.project_id = ?)) OR (? IS NOT NULL AND (p.client_id = ? OR t.client_id = ? OR e.client_id = ?)))`;
 export const BILL_SEC = 'CAST(ROUND(e.duration_sec / 60.0) AS INTEGER) * 60';
-const contractArgs = (k, month) => [month, k.project_id, k.project_id, k.project_id, k.client_id, k.client_id, k.client_id, k.client_id];
+const contractArgs = (k, month) => [month, k.project_id, k.project_id, k.project_id, k.project_id ? null : k.client_id, k.client_id, k.client_id, k.client_id];
 export function contractUsage(k, month) {
   // Секунды не считаем: каждая запись округляется до минуты (BILL_SEC)
   const used = get(`SELECT COALESCE(SUM(${BILL_SEC}),0) s ${CONTRACT_ENTRIES}`, ...contractArgs(k, month)).s;

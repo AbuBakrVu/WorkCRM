@@ -1,3 +1,4 @@
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { Plus, Calendar, Handshake, TrendingUp, Trophy, Target, XCircle } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from 'recharts';
@@ -13,10 +14,13 @@ import { ChartTip, C_INCOME, C_EXPENSE } from '../components/charts';
 
 export default function Pipeline() {
   const { data, setData } = useLoad('/deals');
-  const { toast, bump } = useApp();
+  const [params, setParams] = useSearchParams();
+  const { toast, bump, isManager } = useApp();
   const [dragId, setDragId] = useState(null);
   const [over, setOver] = useState(null);
-  const [form, setForm] = useState(null);
+  const [draft, setForm] = useState(null);
+  const form = draft || data?.find((d) => d.id === Number(params.get('open')));
+  const closeForm = () => { setForm(null); setParams({}, { replace: true }); };
   const [losing, setLosing] = useState(null); // сделка, для которой спрашиваем причину проигрыша
 
   if (!data) return <Spinner />;
@@ -36,7 +40,7 @@ export default function Pipeline() {
   return (
     <div>
       <PageHeader title="Воронка сделок" subtitle="Перетаскивайте карточки между этапами"
-        actions={<Button variant="primary" icon={Plus} onClick={() => setForm({})}>Новая сделка</Button>} />
+        actions={<>{isManager && <Link className="chip" to="/finance/reports?view=sales">Аналитика продаж</Link>}<Button variant="primary" icon={Plus} onClick={() => setForm({})}>Новая сделка</Button></>} />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <Stat label="В работе" value={fmtMoneyShort(open.reduce((a, d) => a + d.amount, 0))} sub={`${open.length} ${plural(open.length, 'сделка', 'сделки', 'сделок')}`} icon={Handshake} featured />
         <Stat label="Прогноз" value={fmtMoneyShort(forecast)} sub="с учётом вероятности по этапам" icon={Target} />
@@ -84,7 +88,7 @@ export default function Pipeline() {
           })}
         </div>
       )}
-      {form && <DealModal deal={form} onClose={() => setForm(null)} />}
+      {form && <DealModal deal={form} onClose={closeForm} />}
       {losing && <LostModal deal={losing} onClose={() => setLosing(null)} onConfirm={(r) => { move(losing.id, 'lost', r); setLosing(null); }} />}
     </div>
   );
