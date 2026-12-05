@@ -107,25 +107,26 @@ export default function Invoices() {
 export function InvoiceDrawer({ id, onClose, onEdit, onChanged, initialPayment = false }) {
   const { toast, bump, isManager, version } = useApp();
   const [inv, setInv] = useState(null);
-  const [pay, setPay] = useState(null);
+  const [paymentDate, setPaymentDate] = useState(null);
+  const [marking, setMarking] = useState(false);
   const savingPayment = useRef(false);
-  useEffect(() => { if (id) api.get(`/invoices/${id}`).then(setInv).catch((e) => toast(e.message, 'error')); else { setInv(null); setPay(null); } }, [id, version, toast]);
-  const [autoPay, setAutoPay] = useState(initialPayment);
   useEffect(() => {
-    if (autoPay && inv) {
-      if (!inv.cancelled && inv.debt > 0) setPay({ amount: inv.debt, date: todayStr(), note: '', to_finance: true });
-      setAutoPay(false);
-    }
-  }, [autoPay, inv]);
+    if (id) api.get(`/invoices/${id}`).then(setInv).catch((e) => toast(e.message, 'error'));
+  }, [id, version, toast]);
   if (!id) return null;
   const changed = (x) => { setInv(x); onChanged?.(); bump(); };
   const call = async (p, msg) => { try { const r = await p; if (r?.id) changed(r); if (msg) toast(msg); return r; } catch (e) { toast(e.message, 'error'); } };
-  const addPayment = async () => {
+  const markPaid = async (date) => {
     if (savingPayment.current) return;
     savingPayment.current = true;
-    const r = await call(api.post(`/invoices/${id}/payments`, { amount: +pay.amount, date: pay.date, note: pay.note, to_finance: pay.to_finance }), 'Оплата записана');
-    savingPayment.current = false;
-    if (r) setPay(null);
+    setMarking(true);
+    try {
+      const result = await call(api.post(`/invoices/${id}/mark-paid`, date ? { date } : {}), 'Оплата отмечена');
+      if (result) setPaymentDate(null);
+    } finally {
+      savingPayment.current = false;
+      setMarking(false);
+    }
   };
   const remove = async () => { try { await api.del(`/invoices/${id}`); toast('Счёт удалён'); onChanged?.(); bump(); onClose(); } catch (e) { toast(e.message, 'error'); } };
   return (
@@ -165,18 +166,24 @@ export function InvoiceDrawer({ id, onClose, onEdit, onChanged, initialPayment =
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <h3 className="text-[14px] font-semibold">Оплаты {inv.payments.length > 0 && <span className="text-ink-3 font-normal">{inv.payments.length}</span>}</h3>
-              {isManager && !inv.cancelled && !pay && inv.debt > 0 && <Button size="sm" variant="primary" icon={Banknote} onClick={() => setPay({ amount: inv.debt, date: todayStr(), note: '', to_finance: true })}>Внести оплату</Button>}
+              {isManager && !inv.cancelled && inv.debt > 0 && paymentDate === null && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="ghost" disabled={marking} onClick={() => setPaymentDate(todayStr())}>Другая дата</Button>
+                  <Button size="sm" variant="primary" icon={Banknote} disabled={marking} autoFocus={initialPayment} onClick={() => markPaid()}>Отметить оплату</Button>
+                </div>
+              )}
             </div>
-            {pay && (
-              <div className="rounded-2xl border border-brand/40 bg-brand/[.04] p-4 mb-3 grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
-                <Field label="Сумма, ₽"><input autoFocus type="number" step="0.01" className="input" value={pay.amount} onChange={(e) => setPay((x) => ({ ...x, amount: e.target.value }))} /></Field>
-                <Field label="Дата"><input type="date" className="input" value={pay.date} onChange={(e) => setPay((x) => ({ ...x, date: e.target.value }))} /></Field>
-                <Field label="Комментарий" className="col-span-2"><input className="input" value={pay.note} onChange={(e) => setPay((x) => ({ ...x, note: e.target.value }))} placeholder="Например: п/п № 512" /></Field>
-                <label className="col-span-2 flex items-center gap-2 text-[12.5px] text-ink-2"><input type="checkbox" checked={pay.to_finance} onChange={(e) => setPay((x) => ({ ...x, to_finance: e.target.checked }))} className="accent-[var(--color-brand)]" />Записать доход в «Финансы»</label>
-                <div className="col-span-2 flex justify-end gap-2"><Button size="sm" onClick={() => setPay(null)}>Отмена</Button><Button size="sm" variant="primary" onClick={addPayment}>Сохранить оплату</Button></div>
-              </div>
+            {paymentDate !== null && inv.debt > 0 && !inv.cancelled && (
+              <form className="rounded-2xl border border-brand/40 bg-brand/[.04] p-4 mb-3 flex flex-wrap gap-3 items-end"
+                onSubmit={(e) => { e.preventDefault(); markPaid(paymentDate); }}>
+                <Field label="Дата поступления">
+                  <input autoFocus required type="date" className="input" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} />
+                </Field>
+                <Button type="button" size="sm" disabled={marking} onClick={() => setPaymentDate(null)}>Отмена</Button>
+                <Button type="submit" size="sm" variant="primary" disabled={!paymentDate || marking}>Отметить оплату</Button>
+              </form>
             )}
             {inv.payments.length === 0 ? <div className="text-[13px] text-ink-3">Оплат пока нет</div> : (
               <div className="border border-line rounded-xl divide-y divide-line">

@@ -151,6 +151,45 @@ test('частичная оплата, связанная операция и м
   assert.equal((await request('GET', '/invoices?client_id=' + other.id)).length, 0);
 });
 
+test('отметка оплаты закрывает счёт одной операцией и учитывает дату поступления', async () => {
+  const admin = await workflowLogin();
+  const client = (await call('POST', '/clients', { name: 'Проверка отметки оплаты' }, admin)).data;
+  const items = [{ name: 'Обслуживание', qty: 1, price: 1000 }];
+  const newInvoice = async () => {
+    const response = await call('POST', '/invoices', { client_id: client.id, items }, admin);
+    assert.equal(response.status, 200);
+    return response.data;
+  };
+  const full = await newInvoice();
+  const mark = (id, body = {}) => call('POST', '/invoices/' + id + '/mark-paid', body, admin);
+  const responses = await Promise.all([mark(full.id), mark(full.id)]);
+  for (const { status, data } of responses) {
+    assert.equal(status, 200);
+    assert.equal(data.status, 'paid');
+    assert.equal(data.debt, 0);
+    assert.equal(data.payments.length, 1);
+    assert.equal(data.payments[0].amount, 1000);
+  }
+  const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+  assert.equal(responses[0].data.payments[0].date, today);
+
+  const old = await newInvoice();
+  const partial = await call('POST', '/invoices/' + old.id + '/payments', { amount: 300, date: '2025-01-01' }, admin);
+  assert.equal(partial.status, 200);
+  assert.equal((await mark(old.id, { date: '2025-02-31' })).status, 400);
+  const remaining = await mark(old.id, { date: '2025-02-01' });
+  assert.equal(remaining.status, 200);
+  assert.equal(remaining.data.status, 'paid');
+  assert.deepEqual(remaining.data.payments.map((p) => [p.amount, p.date]), [[300, '2025-01-01'], [700, '2025-02-01']]);
+  const { data: transactions } = await call('GET', '/transactions', null, admin);
+  assert.deepEqual(transactions.filter((t) => t.invoice_id === full.id).map((t) => t.amount), [1000]);
+  assert.deepEqual(transactions.filter((t) => t.invoice_id === old.id).map((t) => t.amount), [700, 300]);
+
+  const cancelled = await newInvoice();
+  assert.equal((await call('PUT', '/invoices/' + cancelled.id, { cancelled: true }, admin)).status, 200);
+  assert.equal((await mark(cancelled.id)).status, 400);
+});
+
 test('отчётная дата остаётся у часов после удаления и восстановления задачи', async () => {
   const admin = await workflowLogin();
   const post = async (url, body) => (await call('POST', url, body, admin)).data;

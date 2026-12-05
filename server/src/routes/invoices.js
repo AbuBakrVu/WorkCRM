@@ -138,27 +138,43 @@ api.delete('/invoices/:id', requireRole('admin', 'manager'), wrap((req) => {
   trashDelete('invoice', 'invoices', id, inv && `Счёт № ${inv.number} от ${inv.date.split('-').reverse().join('.')}`);
   return { ok: true };
 }));
-// Оплата: записывается в счёт и как доход в «Финансы»
-api.post('/invoices/:id/payments', requireRole('admin', 'manager'), wrap((req) => {
+// Оплата и связанный доход сохраняются вместе.
+function recordInvoicePayment(req, settleBalance) {
   const id = idParam(req);
-  const inv = getInvoice(id);
-  if (!inv) throw notFound();
-  if (inv.cancelled) throw bad('Счёт отменён');
-  const amount = Math.round(Number(req.body?.amount) * 100) / 100;
-  if (!Number.isFinite(amount) || !(amount > 0)) throw bad('Укажите сумму оплаты');
-  const date = isDate(req.body?.date) ? req.body.date : todayMsk();
-  tx(() => {
-    let txId = null;
-    if (req.body?.to_finance !== false) {
-      txId = insert('transactions', { type: 'income', amount, category: 'Оплата по счёту', date, client_id: inv.client_id,
+  const today = todayMsk();
+  const requestedDate = req.body?.date;
+  const date = isDate(requestedDate) ? requestedDate : today;
+  if (settleBalance && requestedDate != null) {
+    const parsedDate = new Date(requestedDate + 'T00:00:00Z');
+    if (!isDate(requestedDate) || !Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date || date > today) {
+      throw bad('Укажите дату поступления не позднее сегодняшней');
+    }
+  }
+
+  return tx(() => {
+    const inv = shapeInvoice(get('SELECT * FROM invoices WHERE id = ?', id), today);
+    if (!inv) throw notFound();
+    if (inv.cancelled) throw bad('Счёт отменён');
+    // Остаток читаем под блокировкой записи. Повторный запрос возвращает тот же оплаченный счёт.
+    if (settleBalance && inv.debt === 0) return getInvoice(id);
+    const amount = settleBalance ? inv.debt : Math.round(Number(req.body?.amount) * 100) / 100;
+    if (!Number.isFinite(amount) || !(amount > 0)) throw bad('Укажите сумму оплаты');
+
+    let transactionId = null;
+    if (settleBalance || req.body?.to_finance !== false) {
+      transactionId = insert('transactions', { type: 'income', amount, category: 'Оплата по счёту', date, client_id: inv.client_id,
         description: `Оплата по счёту № ${inv.number} от ${inv.date.split('-').reverse().join('.')}`, created_by: req.user.id });
     }
-    insert('invoice_payments', { invoice_id: id, date, amount, note: String(req.body?.note || '').slice(0, 500) || null, transaction_id: txId, created_by: req.user.id });
+    const note = settleBalance ? null : String(req.body?.note || '').slice(0, 500) || null;
+    insert('invoice_payments', { invoice_id: id, date, amount, note, transaction_id: transactionId, created_by: req.user.id });
     recalcPaid(id);
-  });
-  logActivity(req.user.id, 'invoice', id, 'payment', `отметил оплату ${amount.toLocaleString('ru-RU')} ₽ по счёту № ${inv.number}`);
-  return getInvoice(id);
-}));
+    logActivity(req.user.id, 'invoice', id, 'payment', `отметил оплату ${amount.toLocaleString('ru-RU')} ₽ по счёту № ${inv.number}`);
+    return getInvoice(id);
+  }, { immediate: true });
+}
+
+api.post('/invoices/:id/payments', requireRole('admin', 'manager'), wrap((req) => recordInvoicePayment(req, false)));
+api.post('/invoices/:id/mark-paid', requireRole('admin', 'manager'), wrap((req) => recordInvoicePayment(req, true)));
 api.delete('/invoice-payments/:id', requireRole('admin', 'manager'), wrap((req) => {
   const p = get('SELECT * FROM invoice_payments WHERE id = ?', idParam(req));
   if (!p) throw notFound();

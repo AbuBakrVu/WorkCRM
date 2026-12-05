@@ -695,9 +695,9 @@ export const run = (sql, ...p) => db.prepare(sql).run(...p);
 
 // Транзакция; вложенные вызовы выполняются как точки сохранения (SAVEPOINT)
 let txDepth = 0;
-export function tx(fn) {
+export function tx(fn, { immediate = false } = {}) {
   const sp = txDepth ? `sp${txDepth}` : null;
-  db.exec(sp ? `SAVEPOINT ${sp}` : 'BEGIN');
+  db.exec(sp ? `SAVEPOINT ${sp}` : immediate ? 'BEGIN IMMEDIATE' : 'BEGIN');
   txDepth++;
   try {
     const r = fn();
