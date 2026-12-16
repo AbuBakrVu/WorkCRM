@@ -9,6 +9,7 @@ import Login from './pages/Login';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Projects = lazy(() => import('./pages/Projects'));
 const Tickets = lazy(() => import('./pages/Tickets'));
+const Service = lazy(() => import('./pages/Service'));
 const Clients = lazy(() => import('./pages/Clients'));
 const Pipeline = lazy(() => import('./pages/Pipeline'));
 const Closing = lazy(() => import('./pages/Closing'));
@@ -61,6 +62,7 @@ function Gate() {
         <Route index element={<Dashboard />} />
         <Route path="projects" element={<Projects />} />
         <Route path="tickets" element={<Tickets />} />
+        <Route path="service" element={<Service />} />
         <Route path="infra/:tab?" element={<Hub title="ИТ-инфраструктура" base="/infra" tabs={INFRA} />} />
         <Route path="roadmaps" element={<Roadmaps />} />
         <Route path="clients" element={<Clients />} />

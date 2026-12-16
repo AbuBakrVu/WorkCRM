@@ -8,9 +8,11 @@ import { checkVat } from './companies.js';
 
 /* ---------- deals (воронка) ---------- */
 const DEAL_FIELDS = ['title', 'client_id', 'amount', 'stage', 'owner_id', 'expected_close', 'notes', 'position',
-  'company_id', 'vat_mode', 'contract_no', 'contract_date', 'lost_reason', 'lost_comment', 'probability'];
+  'company_id', 'vat_mode', 'contract_no', 'contract_date', 'lost_reason', 'lost_comment', 'probability',
+  'deal_type', 'next_step', 'next_step_date', 'hours_limit', 'overage_rate'];
 const DEAL_SELECT = `SELECT d.*, c.name client_name, u.name owner_name, u.color owner_color, co.name company_name,
-    (SELECT COUNT(*) FROM deal_items i WHERE i.deal_id = d.id) items_count
+    (SELECT COUNT(*) FROM deal_items i WHERE i.deal_id = d.id) items_count,
+    (SELECT MIN(k.id) FROM support_contracts k WHERE k.deal_id = d.id) contract_id
   FROM deals d LEFT JOIN clients c ON c.id = d.client_id LEFT JOIN users u ON u.id = d.owner_id LEFT JOIN companies co ON co.id = d.company_id`;
 
 // Суммы по позициям: НДС сверху (above) или в т.ч. (included). Округляем до копеек построчно.
@@ -38,6 +40,9 @@ function saveItems(dealId, items, mode) {
 }
 const checkDeal = (data) => {
   if (data.vat_mode && !['above', 'included'].includes(data.vat_mode)) throw bad('Неверный режим НДС');
+  if (data.deal_type !== undefined && !['once', 'monthly'].includes(data.deal_type)) throw bad('Неверный тип сделки');
+  if (data.next_step_date && !/^\d{4}-\d{2}-\d{2}$/.test(data.next_step_date)) throw bad('Неверная дата следующего шага');
+  for (const k of ['hours_limit', 'overage_rate']) if (data[k] !== undefined) data[k] = Math.max(0, Number(data[k]) || 0);
   if (data.probability != null) data.probability = Math.min(100, Math.max(0, Math.round(Number(data.probability)) || 0));
 };
 // При переходе в «Выиграна/Проиграна» — дата закрытия; при проигрыше нужна причина
@@ -46,6 +51,16 @@ function dealStageSide(data, before = {}) {
   if (['won', 'lost'].includes(data.stage)) data.closed_at = todayMsk();
   else { data.closed_at = null; data.lost_reason = null; data.lost_comment = null; }
   if (data.stage === 'lost' && !(data.lost_reason || before.lost_reason)) throw bad('Укажите причину проигрыша');
+}
+
+// Выигранная ежемесячная сделка превращается в абонентский договор (один раз). Сумма сделки = абонплата за месяц
+function ensureContract(id, userId) {
+  const d = get('SELECT * FROM deals WHERE id = ?', id);
+  if (d.stage !== 'won' || d.deal_type !== 'monthly' || get('SELECT 1 FROM support_contracts WHERE deal_id = ?', id)) return;
+  if (!d.client_id) throw bad('Укажите клиента — по выигранной ежемесячной сделке создаётся договор');
+  const contractId = insert('support_contracts', { client_id: d.client_id, deal_id: id, title: d.title, monthly_fee: d.amount,
+    hours_limit: d.hours_limit, overage_rate: d.overage_rate, start_date: todayMsk(), active: 1 });
+  logActivity(userId, 'contract', contractId, 'create', `создал абонентский договор по сделке «${d.title}»`);
 }
 
 api.get('/deals', wrap(() => all(`${DEAL_SELECT} ORDER BY d.position, d.created_at DESC`)));
@@ -60,6 +75,7 @@ api.post('/deals', wrap((req) => {
   const id = tx(() => {
     const nid = insert('deals', data);
     saveItems(nid, req.body.items, data.vat_mode || 'above');
+    ensureContract(nid, req.user.id);
     return nid;
   });
   logActivity(req.user.id, 'deal', id, 'create', `создал сделку «${data.title}»`);
@@ -79,6 +95,7 @@ api.put('/deals/:id', wrap((req) => {
       const items = dealItems(id);
       if (items.length) update('deals', id, { amount: calcItems(items, data.vat_mode).total });
     }
+    if (before.stage !== 'won' || before.deal_type !== 'monthly') ensureContract(id, req.user.id);
   });
   if (data.stage && data.stage !== before.stage) logActivity(req.user.id, 'deal', id, 'stage', `перевёл сделку «${before.title}» на этап ${data.stage}`);
   return getDeal(id);

@@ -12,7 +12,7 @@ import { CompaniesSettings } from '../components/Companies';
 import { TemplatesSettings } from '../components/Documents';
 import { TrashSettings, shortUA } from '../components/Trash';
 import { fmtDateTime } from '../lib/format';
-import { useLoad } from '../lib/store';
+import { useLoad, useStored } from '../lib/store';
 import { ProjectSelect } from '../components/ProjectForm';
 
 export default function Settings() {
@@ -75,9 +75,25 @@ function Profile() {
           <div className="sm:col-span-2"><Button variant="dark" disabled={!pw.new_password}>Изменить пароль</Button></div>
         </form>
       </Card>
+      <Density />
       <MyTelegram />
       <MyLogins />
     </div>
+  );
+}
+
+// Плотность интерфейса — настройка этого браузера
+function Density() {
+  const [density, setDensity] = useStored('crm.density', 'normal');
+  const pick = (v) => { setDensity(v); document.documentElement.classList.toggle('compact', v === 'compact'); };
+  return (
+    <Card className="p-6 mt-4">
+      <h2 className="text-[15px] font-semibold">Плотность интерфейса</h2>
+      <p className="text-[12.5px] text-ink-3 mt-0.5 mb-3">Компактный вид показывает больше строк на экране. На телефоне всегда обычный.</p>
+      <div className="flex gap-2">{[['normal', 'Обычный'], ['compact', 'Компактный']].map(([v, l]) => (
+        <button key={v} type="button" className={cx('chip', density === v && 'chip-active')} aria-pressed={density === v} onClick={() => pick(v)}>{l}</button>
+      ))}</div>
+    </Card>
   );
 }
 

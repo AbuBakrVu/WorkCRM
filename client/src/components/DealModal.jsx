@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Receipt } from 'lucide-react';
 import { useApp } from '../lib/store';
 import { api } from '../lib/api';
-import { DEAL_STAGE, INVOICE_STATUS, LOST_REASONS } from '../lib/constants';
+import { DEAL_STAGE, DEAL_TYPE, INVOICE_STATUS, LOST_REASONS } from '../lib/constants';
 import { fmtRub, fmtDate } from '../lib/format';
 import { ItemsEditor, badItem, itemsBody } from './ItemsEditor';
 export { calcItems } from './ItemsEditor';
@@ -30,7 +30,7 @@ export function DealModal({ deal, onClose }) {
       if (isManager) api.get(`/invoices?deal_id=${deal.id}`).then(setInvoices).catch(() => {});
       api.get(`/deals/${deal.id}`).then((d) => { setF(d); setItems(d.items.map(({ id, name, unit, qty, price, vat_rate }) => ({ key: id, name, unit, qty, price, vat_rate }))); })
         .catch((e) => toast(e.message, 'error'));
-    } else { setF({ stage: 'lead', vat_mode: 'above', ...deal }); setItems([]); }
+    } else { setF({ stage: 'lead', deal_type: 'once', vat_mode: 'above', ...deal }); setItems([]); }
   }, [deal, toast, isManager]);
   // Новая сделка — компания по умолчанию
   useEffect(() => { if (f && !f.id && !f.company_id && companies.length) setF((x) => ({ ...x, company_id: String(companies[0].id) })); }, [companies, f]);
@@ -40,7 +40,8 @@ export function DealModal({ deal, onClose }) {
   const company = companies.find((c) => String(c.id) === String(f?.company_id));
   const defVat = company?.vat_rate || '22';
   const hasItems = items.length > 0;
-
+  const monthly = f?.deal_type === 'monthly';
+  const openDeal = !['won', 'lost'].includes(f?.stage);
 
   const submit = async () => {
     if (!f.title?.trim()) return toast('Укажите название сделки', 'error');
@@ -50,13 +51,15 @@ export function DealModal({ deal, onClose }) {
     const body = {
       title: f.title, client_id: f.client_id ? +f.client_id : null, stage: f.stage, owner_id: f.owner_id ? +f.owner_id : null,
       expected_close: f.expected_close || null, notes: f.notes || null, company_id: f.company_id ? +f.company_id : null,
+      deal_type: f.deal_type, next_step: f.next_step?.trim() || null, next_step_date: f.next_step_date || null,
+      hours_limit: +f.hours_limit || 0, overage_rate: +f.overage_rate || 0,
       vat_mode: f.vat_mode, contract_no: f.contract_no || null, contract_date: f.contract_date || null,
       probability: f.probability === '' || f.probability == null ? null : +f.probability,
       ...(f.stage === 'lost' ? { lost_reason: f.lost_reason || null, lost_comment: f.lost_comment || null } : {}),
       items: itemsBody(items),
       ...(hasItems ? {} : { amount: +f.amount || 0 }),
     };
-    try { f.id ? await api.put(`/deals/${f.id}`, body) : await api.post('/deals', body); toast('Сделка сохранена'); bump(); onClose(); return true; }
+    try { const d = f.id ? await api.put(`/deals/${f.id}`, body) : await api.post('/deals', body); toast(d.contract_id && !f.contract_id ? 'Сделка выиграна, договор создан в «Абонентке»' : 'Сделка сохранена'); bump(); onClose(); return true; }
     catch (err) { toast(err.message, 'error'); return false; }
   };
   // Счёт по сделке: сначала сохраняем сделку, потом выставляем счёт с её позициями
@@ -80,6 +83,9 @@ export function DealModal({ deal, onClose }) {
             <Field label="Наша компания" className="col-span-2" hint={!companies.length ? 'Добавьте в Настройки → Мои компании' : undefined}>
               <Select value={f.company_id} onChange={set('company_id')} placeholder="—" search options={companies.map((c) => ({ value: c.id, label: c.name, hint: c.inn ? `ИНН ${c.inn}` : undefined }))} />
             </Field>
+            <Field label="Тип сделки" className="col-span-2" hint={monthly ? 'Сумма — за месяц. После выигрыша появится договор в «Абонентке»' : undefined}>
+              <Select value={f.deal_type} onChange={set('deal_type')} options={Object.entries(DEAL_TYPE).map(([value, label]) => ({ value, label }))} />
+            </Field>
             <Field label="Этап"><Select value={f.stage} onChange={set('stage')} options={Object.entries(DEAL_STAGE).map(([value, s]) => ({ value, label: s.label, color: s.color }))} /></Field>
             <Field label="Ответственный"><Select value={f.owner_id} onChange={set('owner_id')} placeholder="—" search options={userOptions(users)} /></Field>
             <Field label="Договор №"><input className="input" value={f.contract_no || ''} onChange={set('contract_no')} /></Field>
@@ -90,7 +96,15 @@ export function DealModal({ deal, onClose }) {
               <Field label="Причина проигрыша"><Select value={f.lost_reason} onChange={set('lost_reason')} placeholder="Выберите" options={LOST_REASONS.map((r) => ({ value: r, label: r }))} /></Field>
               <Field label="Комментарий" className="col-span-2"><input className="input" value={f.lost_comment || ''} onChange={set('lost_comment')} /></Field>
             </>)}
-            {!hasItems && <Field label="Сумма, ₽" hint="Или добавьте позиции — сумма посчитается сама"><input type="number" min="0" className="input" value={f.amount || ''} onChange={set('amount')} /></Field>}
+            {monthly && (<>
+              <Field label="Часов в месяц" hint="0 — без ограничения"><input type="number" min="0" step="0.5" className="input" value={f.hours_limit ?? 0} onChange={set('hours_limit')} /></Field>
+              <Field label="Сверх лимита, ₽/час"><input type="number" min="0" className="input" value={f.overage_rate || ''} onChange={set('overage_rate')} /></Field>
+            </>)}
+            {openDeal && (<>
+              <Field label="Следующий шаг" className="col-span-2 md:col-span-3"><input className="input" value={f.next_step || ''} onChange={set('next_step')} placeholder="Например: позвонить и согласовать КП" /></Field>
+              <Field label="Когда"><input type="date" className="input" value={f.next_step_date || ''} onChange={set('next_step_date')} /></Field>
+            </>)}
+            {!hasItems && <Field label={monthly ? 'Абонплата, ₽/мес' : 'Сумма, ₽'} hint="Или добавьте позиции — сумма посчитается сама"><input type="number" min="0" className="input" value={f.amount || ''} onChange={set('amount')} /></Field>}
           </div>
 
           <ItemsEditor items={items} setItems={setItems} vatMode={f.vat_mode} setVatMode={set('vat_mode')} defVat={defVat} catalog={catalog} />

@@ -259,3 +259,41 @@ test('PDF в кабинете виден после публикации, тол
   const search = (await call('GET', '/search?q=' + invoice.number, null, member)).data;
   assert.ok(!search.some((r) => r.kind === 'invoice'));
 });
+
+let annaCookie; // один вход на оба теста: число попыток входа ограничено
+test('выигранная ежемесячная сделка создаёт договор один раз, разовая — не создаёт', async () => {
+  const anna = annaCookie ??= await login('anna@test.ru');
+  const c = (await call('POST', '/clients', { name: 'Клиент на обслуживании' }, anna)).data;
+  const d = (await call('POST', '/deals', { title: 'Обслуживание офиса', deal_type: 'monthly', client_id: c.id, amount: 40000, hours_limit: 20, overage_rate: 2000, next_step: 'Позвонить', next_step_date: '2026-12-20' }, anna)).data;
+  assert.equal(d.contract_id, null);
+  assert.equal(d.next_step, 'Позвонить');
+  const won = await call('PUT', `/deals/${d.id}`, { stage: 'won' }, anna);
+  assert.ok(won.data.contract_id, JSON.stringify(won.data));
+  const k = (await call('GET', `/contracts/${won.data.contract_id}`, null, anna)).data;
+  assert.deepEqual([k.client_id, k.monthly_fee, k.hours_limit, k.overage_rate], [c.id, 40000, 20, 2000]);
+  await call('PUT', `/deals/${d.id}`, { stage: 'negotiation' }, anna);
+  await call('PUT', `/deals/${d.id}`, { stage: 'won' }, anna);
+  const mine = async () => (await call('GET', '/contracts', null, anna)).data.filter((x) => x.client_id === c.id).length;
+  assert.equal(await mine(), 1, 'повторный выигрыш не дублирует договор');
+  await call('POST', '/deals', { title: 'Поставка', client_id: c.id, amount: 1000, stage: 'won' }, anna);
+  assert.equal(await mine(), 1);
+  const noClient = (await call('POST', '/deals', { title: 'Без клиента', deal_type: 'monthly', amount: 1 }, anna)).data;
+  assert.equal((await call('PUT', `/deals/${noClient.id}`, { stage: 'won' }, anna)).status, 400);
+  assert.equal((await call('GET', `/deals/${noClient.id}`, null, anna)).data.stage, 'lead', 'ошибка не меняет этап');
+  assert.equal((await call('POST', '/deals', { title: 'x', deal_type: 'weekly' }, anna)).status, 400);
+});
+
+test('лимит 0 — часы без ограничения, перерасхода нет', async () => {
+  const anna = annaCookie ??= await login('anna@test.ru');
+  const c = (await call('POST', '/clients', { name: 'Без лимита' }, anna)).data;
+  const pr = await call('POST', '/projects', { name: 'Без лимита', client_id: c.id }, anna);
+  assert.equal(pr.status, 200, JSON.stringify(pr.data));
+  const p = pr.data;
+  const k = (await call('POST', '/contracts', { client_id: c.id, hours_limit: 0, overage_rate: 1000, monthly_fee: 5000 }, anna)).data;
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(path.join(DIR, 'crm.db'));
+  db.prepare("INSERT INTO time_entries(user_id, project_id, started_at, ended_at, duration_sec) VALUES(1,?,'2026-10-10T08:00:00Z','2026-10-10T10:00:00Z',7200)").run(p.id);
+  db.close();
+  const u = (await call('GET', `/contracts/${k.id}?month=2026-10`, null, anna)).data.usage;
+  assert.deepEqual([u.used_hours, u.over_hours, u.over_amount], [2, 0, 0]);
+});

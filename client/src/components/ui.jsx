@@ -449,7 +449,7 @@ export function PageHeader({ title, subtitle, actions, icons }) {
 // Карточка-показатель. featured — тёмно-зелёная (главная), to — ссылка (стрелка в круге)
 export function Stat({ label, value, sub, icon: Icon, featured, to, tone }) {
   const body = (
-    <div className={cx('group relative h-full rounded-[20px] px-5 py-4 overflow-hidden lift',
+    <div className={cx('stat-card group relative h-full rounded-[20px] px-5 py-4 overflow-hidden lift',
       featured ? 'forest-solid text-white shadow-[0_12px_24px_-18px_rgba(14,47,32,.7)]' : 'bg-panel border border-line')}>
       <div className="flex items-center justify-between gap-3">
         <span className={cx('text-[13px] font-medium', featured ? 'text-white/85' : 'text-ink-2')}>{label}</span>
@@ -458,7 +458,7 @@ export function Stat({ label, value, sub, icon: Icon, featured, to, tone }) {
           {to ? <ArrowUpRight size={15} /> : Icon ? <Icon size={14} /> : <ArrowUpRight size={15} />}
         </span>
       </div>
-      <div className={cx('text-[32px] leading-none font-bold tracking-[-0.03em] mt-3 tabular', tone === 'red' && !featured && 'text-red-600')}><CountUp value={value} /></div>
+      <div className={cx('stat-value text-[32px] leading-none font-bold tracking-[-0.03em] mt-3 tabular', tone === 'red' && !featured && 'text-red-600')}><CountUp value={value} /></div>
       {sub && <div className={cx('text-[12.5px] mt-2', featured ? 'text-white/80' : 'text-ink-3')}>{sub}</div>}
     </div>
   );

@@ -43,7 +43,7 @@ export default function Portal() {
               {sum.overdue > 0 && <div className="text-[12px] text-red-600 flex items-center gap-1"><AlertTriangle size={12} />просрочено счетов: {sum.overdue}</div>}</Card>
             {sum.contract ? (
               <Card className="p-4"><div className="text-[12px] text-ink-3">Часы в этом месяце</div>
-                <div className="text-[26px] font-bold mt-1 tabular">{String(sum.contract.usage.used_hours).replace('.', ',')} <span className="text-[14px] text-ink-3 font-medium">из {sum.contract.hours_limit}</span></div>
+                <div className="text-[26px] font-bold mt-1 tabular">{String(sum.contract.usage.used_hours).replace('.', ',')} <span className="text-[14px] text-ink-3 font-medium">{sum.contract.hours_limit ? `из ${sum.contract.hours_limit}` : 'ч'}</span></div>
                 <div className="h-1.5 rounded-full bg-line mt-2 overflow-hidden"><div className={cx('h-full rounded-full', sum.contract.usage.over_hours > 0 ? 'bg-st-stuck' : 'bg-st-done')} style={{ width: `${Math.min(100, sum.contract.usage.pct || 0)}%` }} /></div></Card>
             ) : <Card className="p-4"><div className="text-[12px] text-ink-3">Всего заявок</div><div className="text-[26px] font-bold mt-1">{sum.tickets.total || 0}</div></Card>}
           </div>

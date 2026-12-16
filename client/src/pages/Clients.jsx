@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { Plus, Search, X, Building2, Phone, Mail, Pencil, FileClock, Upload } from 'lucide-react';
+import { Plus, Search, X, Building2, Phone, Mail, Pencil, Upload } from 'lucide-react';
 import { ImportModal } from '../components/Import';
 import { ClientFormModal } from '../components/ClientForm';
-import { useApp, useLoad, useStored } from '../lib/store';
-import { ContractsView } from '../components/Contracts';
+import { useApp, useLoad } from '../lib/store';
 import { api } from '../lib/api';
 import { CLIENT_TYPE, PROJECT_STATUS, DEAL_STAGE, TICKET_STATUS, INVOICE_STATUS } from '../lib/constants';
 import { fmtMoney, fmtMoneyShort, fmtDate } from '../lib/format';
-import { Button, Card, Empty, Spinner, Drawer, StatusDot, ConfirmButton, PageHeader, Tabs, cx } from '../components/ui';
+import { Button, Card, Empty, Spinner, Drawer, StatusDot, ConfirmButton, PageHeader, cx } from '../components/ui';
 import { HistoryPanel } from '../components/History';
 import { PortalAccess } from '../components/PortalAccess';
 import { ClientReportButton } from './Reports';
@@ -22,7 +21,6 @@ export default function Clients() {
   const openId = Number(params.get('open')) || null;
   const setOpenId = (id) => setParams(id ? { open: String(id) } : {});
   const [form, setForm] = useState(null); // null | {} | client
-  const [tab, setTab] = useStored('crm.clients.tab', 'list');
   const [importing, setImporting] = useState(false);
 
   useEffect(() => {
@@ -36,10 +34,8 @@ export default function Clients() {
   return (
     <div>
       <PageHeader title="Клиенты" subtitle="Организации и контакты: проекты, заявки, сделки и оплаты по каждому клиенту"
-        actions={tab === 'list' && <>{isManager && <Button icon={Upload} onClick={() => setImporting(true)}>Импорт</Button>}<Button variant="primary" icon={Plus} onClick={() => setForm({})}>Новый клиент</Button></>} />
+        actions={<>{isManager && <Button icon={Upload} onClick={() => setImporting(true)}>Импорт</Button>}<Button variant="primary" icon={Plus} onClick={() => setForm({})}>Новый клиент</Button></>} />
       {importing && <ImportModal kind="clients" onClose={() => setImporting(false)} />}
-      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ value: 'list', label: 'Клиенты', icon: Building2 }, { value: 'contracts', label: 'Абонентское обслуживание', icon: FileClock }]} /></div>
-      {tab === 'contracts' ? <ContractsView /> : (<>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <div className="flex items-center gap-1.5 h-9 px-3 rounded-full border border-line bg-panel">
           <Search size={15} className="text-ink-3" />
@@ -79,7 +75,6 @@ export default function Clients() {
           </table>
         </Card>
       )}
-      </>)}
       <ClientDrawer id={openId} onClose={() => setOpenId(null)} onEdit={(c) => setForm(c)} />
       <ClientFormModal client={form} onClose={() => setForm(null)} onSaved={(c) => setOpenId(c.id)} />
     </div>
@@ -115,7 +110,7 @@ function ClientDrawer({ id, onClose, onEdit }) {
           )}
           {c.notes && <p className="text-[13px] text-ink-2 bg-canvas rounded-xl p-3 whitespace-pre-wrap">{c.notes}</p>}
           <Section title="Проекты" items={c.projects} render={(p) => <><Link className="flex-1 truncate hover:text-violet" to={`/projects?open=${p.id}`}>{p.name}</Link><StatusDot color={PROJECT_STATUS[p.status].color} label={PROJECT_STATUS[p.status].label} /></>} />
-          <Section title="Сделки" items={c.deals} render={(d) => <><Link className="flex-1 truncate hover:text-violet" to={`/pipeline?open=${d.id}`}>{d.title}</Link><span className="tabular text-ink-2 mr-3">{fmtMoney(d.amount)}</span><StatusDot color={DEAL_STAGE[d.stage].color} label={DEAL_STAGE[d.stage].label} /></>} />
+          <Section title="Сделки" items={c.deals} render={(d) => <><Link className="flex-1 truncate hover:text-violet" to={`/pipeline?open=${d.id}`}>{d.title}</Link><span className="tabular text-ink-2 mr-3">{fmtMoney(d.amount)}{d.deal_type === 'monthly' && '/мес'}</span><StatusDot color={DEAL_STAGE[d.stage].color} label={DEAL_STAGE[d.stage].label} /></>} />
           <Section title="Заявки" items={c.tickets} render={(t) => <><span className="text-ink-3 tabular w-10">#{t.id}</span><Link className="flex-1 truncate hover:text-violet" to={`/tickets?open=${t.id}`}>{t.title}</Link><StatusDot color={TICKET_STATUS[t.status].color} label={TICKET_STATUS[t.status].label} /></>} />
  {isManager && c.invoices && <Section title={<>Счета{c.debt > 0 && <span className="ml-2 text-[12.5px] font-medium text-amber-600">долг {fmtMoney(c.debt)}</span>}</>} items={c.invoices} render={(i) => <>
             <Link to={`/finance/invoices?open=${i.id}`} className="flex-1 flex items-center gap-2 min-w-0 hover:text-violet"><span className="font-semibold w-14">№ {i.number}</span><span className="text-ink-3 w-16">{fmtDate(i.date)}</span><span className="truncate">{i.title || i.deal_title || ''}</span></Link>

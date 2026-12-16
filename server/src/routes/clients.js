@@ -22,7 +22,7 @@ api.get('/clients/:id', wrap((req) => {
   const c = get('SELECT * FROM clients WHERE id = ?', id);
   if (!c) throw notFound();
   c.projects = all('SELECT id, name, status, due_date FROM projects WHERE client_id = ? ORDER BY created_at DESC', id);
-  c.deals = all('SELECT id, title, amount, stage FROM deals WHERE client_id = ? ORDER BY created_at DESC', id);
+  c.deals = all('SELECT id, title, amount, stage, deal_type FROM deals WHERE client_id = ? ORDER BY created_at DESC', id);
   c.tickets = all('SELECT id, title, status, priority, created_at FROM tickets WHERE client_id = ? ORDER BY created_at DESC LIMIT 20', id);
   // оплаты по счетам уже видны в списке счетов — здесь только прочие операции
   if (['admin', 'manager'].includes(req.user.role)) {

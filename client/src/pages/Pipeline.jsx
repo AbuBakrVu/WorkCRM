@@ -1,11 +1,11 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMemo, useState } from 'react';
-import { Plus, Calendar, Handshake, TrendingUp, Trophy, Target, XCircle } from 'lucide-react';
+import { Plus, Calendar, ArrowRight, Repeat, Handshake, TrendingUp, Trophy, Target, XCircle } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from 'recharts';
 import { useApp, useLoad } from '../lib/store';
 import { api } from '../lib/api';
-import { DEAL_STAGE, LOST_REASONS, dealProb } from '../lib/constants';
-import { fmtMoney, fmtMoneyShort, fmtDate, parseDate, plural } from '../lib/format';
+import { DEAL_STAGE, LOST_REASONS, dealProb, isMonthly } from '../lib/constants';
+import { fmtMoney, fmtMoneyShort, fmtDate, parseDate, plural, todayStr } from '../lib/format';
 
 const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 import { Button, Avatar, PageHeader, Stat, Spinner, Card, Modal, Field, cx } from '../components/ui';
@@ -29,22 +29,27 @@ export default function Pipeline() {
     if (!d || d.stage === stage) return;
     if (stage === 'lost' && !extra.lost_reason) { setLosing(d); return; }
     setData((list) => list.map((x) => (x.id === id ? { ...x, stage, ...extra } : x)));
-    try { await api.put(`/deals/${id}`, { stage, ...extra }); bump(); } catch (e) { toast(e.message, 'error'); bump(); }
+    try { const r = await api.put(`/deals/${id}`, { stage, ...extra }); if (r.contract_id && !d.contract_id) toast('Договор создан в «Абонентке»'); bump(); } catch (e) { toast(e.message, 'error'); bump(); }
   };
   const open = data.filter((d) => !['won', 'lost'].includes(d.stage));
   const won = data.filter((d) => d.stage === 'won');
   const lost = data.filter((d) => d.stage === 'lost');
   const conv = won.length + lost.length ? Math.round((won.length / (won.length + lost.length)) * 100) : 0;
-  const forecast = open.reduce((a, d) => a + (d.amount * dealProb(d)) / 100, 0);
+  // Разовые суммы и ежемесячная абонплата не складываются: это разные деньги
+  const once = (list) => list.reduce((a, d) => a + (isMonthly(d) ? 0 : d.amount), 0);
+  const monthly = (list) => list.reduce((a, d) => a + (isMonthly(d) ? d.amount : 0), 0);
+  const perMonth = (n) => (n ? ` + ${fmtMoneyShort(n)}/мес` : '');
+  const weighted = open.map((d) => ({ ...d, amount: (d.amount * dealProb(d)) / 100 }));
+  const noStep = open.filter((d) => !d.next_step).length;
 
   return (
     <div>
       <PageHeader title="Воронка сделок" subtitle="Перетаскивайте карточки между этапами"
         actions={<>{isManager && <Link className="chip" to="/finance/reports?view=sales">Аналитика продаж</Link>}<Button variant="primary" icon={Plus} onClick={() => setForm({})}>Новая сделка</Button></>} />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <Stat label="В работе" value={fmtMoneyShort(open.reduce((a, d) => a + d.amount, 0))} sub={`${open.length} ${plural(open.length, 'сделка', 'сделки', 'сделок')}`} icon={Handshake} featured />
-        <Stat label="Прогноз" value={fmtMoneyShort(forecast)} sub="с учётом вероятности по этапам" icon={Target} />
-        <Stat label="Выиграно" value={fmtMoneyShort(won.reduce((a, d) => a + d.amount, 0))} sub={`${won.length} ${plural(won.length, 'сделка', 'сделки', 'сделок')}`} icon={Trophy} />
+        <Stat label="В работе" value={fmtMoneyShort(once(open))} sub={`${open.length} ${plural(open.length, 'сделка', 'сделки', 'сделок')}${monthly(open) ? ` · ${fmtMoneyShort(monthly(open))}/мес` : ''}${noStep ? ` · без шага: ${noStep}` : ''}`} icon={Handshake} featured />
+        <Stat label="Прогноз" value={fmtMoneyShort(once(weighted))} sub={`по вероятности этапов${monthly(weighted) ? ` · ${fmtMoneyShort(monthly(weighted))}/мес` : ''}`} icon={Target} />
+        <Stat label="Выиграно" value={fmtMoneyShort(once(won))} sub={`${won.length} ${plural(won.length, 'сделка', 'сделки', 'сделок')}${monthly(won) ? ` · ${fmtMoneyShort(monthly(won))}/мес` : ''}`} icon={Trophy} />
         <Stat label="Конверсия" value={`${conv}%`} sub="выигранные из закрытых" icon={TrendingUp} />
       </div>
       {(
@@ -60,7 +65,7 @@ export default function Pipeline() {
                     <span className="inline-flex items-center gap-2 text-[13px] font-medium"><span className="size-3.5 rounded" style={{ background: s.color }} />{s.label}</span>
                     <span className="text-[12px] text-ink-3">{items.length}</span>
                   </div>
-                  <div className="text-[12px] text-ink-3 mt-0.5 tabular">{fmtMoney(items.reduce((a, d) => a + d.amount, 0))}{!['won', 'lost'].includes(stage) && <span className="opacity-70"> · {s.prob}%</span>}</div>
+                  <div className="text-[12px] text-ink-3 mt-0.5 tabular">{fmtMoney(once(items))}{perMonth(monthly(items))}{!['won', 'lost'].includes(stage) && <span className="opacity-70"> · {s.prob}%</span>}</div>
                 </div>
                 <div className="space-y-2 min-h-16">
                   {items.map((d) => {
@@ -72,8 +77,11 @@ export default function Pipeline() {
                         <div className="text-[12px] text-ink-3 truncate mt-0.5">{d.client_name || 'Без клиента'}</div>
                         {d.items_count > 0 && <div className="text-[11.5px] text-ink-3 mt-1">{d.items_count} {plural(d.items_count, 'позиция', 'позиции', 'позиций')}{d.company_name ? ` · ${d.company_name}` : ''}</div>}
                         {d.stage === 'lost' && d.lost_reason && <div className="text-[11.5px] text-red-600 mt-1 inline-flex items-center gap-1"><XCircle size={11} />{d.lost_reason}</div>}
+                        {!['won', 'lost'].includes(d.stage) && (d.next_step
+                          ? <div className={cx('flex items-center gap-1 text-[11.5px] mt-1.5', d.next_step_date && d.next_step_date < todayStr() ? 'text-red-600' : 'text-ink-2')}><ArrowRight size={11} className="shrink-0" /><span className="truncate">{d.next_step}</span>{d.next_step_date && <span className="shrink-0">· {fmtDate(d.next_step_date)}</span>}</div>
+                          : <div className="text-[11.5px] text-amber-600 mt-1.5">Нет следующего шага</div>)}
                         <div className="flex items-center justify-between mt-2.5">
-                          <span className="text-[13.5px] font-semibold tabular">{fmtMoney(d.amount)}</span>
+                          <span className="text-[13.5px] font-semibold tabular inline-flex items-center gap-1">{isMonthly(d) && <Repeat size={12} className="text-brand" />}{fmtMoney(d.amount)}{isMonthly(d) && '/мес'}</span>
                           <div className="flex items-center gap-2">
                             {d.expected_close && <span className={cx('inline-flex items-center gap-1 text-[11.5px]', late ? 'text-red-600' : 'text-ink-3')}><Calendar size={11} />{fmtDate(d.expected_close)}</span>}
                             <Avatar user={d.owner_name ? { name: d.owner_name, color: d.owner_color } : null} size={20} ring={false} />
@@ -113,7 +121,10 @@ export function LostModal({ deal, onClose, onConfirm }) {
 }
 
 /* ---------- Аналитика продаж ---------- */
-export function PipelineStats({ deals }) {
+export function PipelineStats({ deals: allDeals }) {
+  // Суммы и прогноз — по разовым сделкам; ежемесячные показаны отдельной строкой
+  const deals = useMemo(() => allDeals.filter((d) => !isMonthly(d)), [allDeals]);
+  const openMonthly = allDeals.filter((d) => isMonthly(d) && !['won', 'lost'].includes(d.stage));
   const open = deals.filter((d) => !['won', 'lost'].includes(d.stage));
   // Прогноз по месяцам ожидаемого закрытия: 6 месяцев вперёд + просроченные и без даты
   const months = useMemo(() => {
@@ -162,7 +173,7 @@ export function PipelineStats({ deals }) {
         <h2 className="text-[15px] font-semibold mb-3">Показатели</h2>
         <div className="space-y-3 text-[13px]">
           {[['Средняя выигранная сделка', won.length ? fmtMoney(avgWon) : '—'], ['Средний цикл сделки', avgCycle != null ? `${avgCycle} ${plural(avgCycle, 'день', 'дня', 'дней')}` : '—'],
-            ['Открыто сделок', open.length], ['Выиграно / проиграно', `${won.length} / ${deals.filter((d) => d.stage === 'lost').length}`]].map(([k, v]) => (
+            ['Открыто разовых сделок', open.length], ['Открыто ежемесячных', `${openMonthly.length} · ${fmtMoney(openMonthly.reduce((a, d) => a + d.amount, 0))}/мес`], ['Выиграно / проиграно', `${won.length} / ${deals.filter((d) => d.stage === 'lost').length}`]].map(([k, v]) => (
             <div key={k} className="flex justify-between gap-3"><span className="text-ink-3">{k}</span><span className="font-semibold tabular">{v}</span></div>
           ))}
         </div>

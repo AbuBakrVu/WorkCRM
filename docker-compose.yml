@@ -9,5 +9,6 @@ services:
     environment:
       - COOKIE_SECURE=${COOKIE_SECURE:-true}
       - ALLOW_WEB_SETUP=false             # администратор создаётся через install.sh
+      - MESSENGERS=${MESSENGERS:-}         # off — на время пробы (try.sh), чтобы сообщения клиентов не потерялись
     volumes:
       - ./data:/data

@@ -730,6 +730,16 @@ const MIGRATIONS = [
       );
       CREATE INDEX idx_roadmap_item_tasks ON roadmap_item_tasks(task_id);`);
   },
+  // 25. Продажи → обслуживание: тип сделки (разовая / ежемесячная), следующий шаг, договор создаётся из выигранной сделки
+  (d) => {
+    addColumn(d, 'deals', 'deal_type', "TEXT NOT NULL DEFAULT 'once'");
+    addColumn(d, 'deals', 'next_step', 'TEXT');
+    addColumn(d, 'deals', 'next_step_date', 'TEXT');
+    addColumn(d, 'deals', 'hours_limit', 'REAL NOT NULL DEFAULT 0');
+    addColumn(d, 'deals', 'overage_rate', 'REAL NOT NULL DEFAULT 0');
+    addColumn(d, 'support_contracts', 'deal_id', 'INTEGER REFERENCES deals(id) ON DELETE SET NULL');
+    d.exec('CREATE INDEX IF NOT EXISTS idx_contracts_deal ON support_contracts(deal_id)');
+  },
 ];
 
 {

@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, FolderKanban, Ticket, Timer, Building2, Handshake, Wallet, Settings, LogOut, Search,
-  Moon, Sun, Monitor, BookOpen, Pin, PinOff, Plus, Play, Pause, Square, Bell, Menu, Command, FileText, ListTodo, Route as RouteIcon,
+  Moon, Sun, Monitor, BookOpen, Wrench, Pin, PinOff, Plus, Play, Pause, Square, Bell, Menu, Command, FileText, ListTodo, Route as RouteIcon,
 } from 'lucide-react';
 import { useApp, useLoad, useNow, useStored, timerSeconds } from '../lib/store';
 import { api } from '../lib/api';
@@ -17,19 +17,22 @@ const NAV = [
     { to: '/', label: 'Дашборд', icon: LayoutDashboard, end: true },
     { to: '/projects', label: 'Проекты', icon: FolderKanban },
     { to: '/roadmaps', label: 'Дорожные карты', icon: RouteIcon },
+  ] },
+  { section: 'Обслуживание', items: [
     { to: '/tickets', label: 'Заявки', icon: Ticket, badge: 'tickets' },
+    { to: '/service', label: 'Абонентка', icon: Wrench },
     { to: '/infra', label: 'ИТ-инфраструктура', icon: Monitor },
   ] },
   { section: 'Продажи', items: [
     { to: '/clients', label: 'Клиенты', icon: Building2 },
     { to: '/pipeline', label: 'Воронка сделок', icon: Handshake },
   ] },
-  { section: '', manager: true, items: [
+  { section: 'Деньги', manager: true, items: [
     { to: '/finance', label: 'Финансы', icon: Wallet, badge: 'invoices' },
   ] },
 ];
 
-const TITLES = { '/': 'Дашборд', '/projects': 'Проекты', '/tickets': 'Заявки', '/infra': 'ИТ-инфраструктура', '/roadmaps': 'Дорожные карты',
+const TITLES = { '/': 'Дашборд', '/projects': 'Проекты', '/tickets': 'Заявки', '/service': 'Абонентское обслуживание', '/infra': 'ИТ-инфраструктура', '/roadmaps': 'Дорожные карты',
   '/clients': 'Клиенты', '/pipeline': 'Воронка сделок', '/finance': 'Финансы', '/settings': 'Настройки' };
 
 const NOTIFY_TEXT = { mention: 'упомянул(а) вас', assigned: 'назначено вам', ticket: 'новая заявка из мессенджера', message: 'новое сообщение клиента', sla: 'просрочен SLA',
@@ -48,6 +51,9 @@ export default function Layout() {
     const t = setTimeout(() => el.classList.remove('theme-anim'), 350);
     return () => clearTimeout(t);
   }, [theme]);
+  // Плотность интерфейса: компактный вид включается в «Профиле», действует только на широких экранах (см. index.css)
+  const [density] = useStored('crm.density', 'normal');
+  useEffect(() => { document.documentElement.classList.toggle('compact', density === 'compact'); }, [density]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [starred] = useStored('crm.starred', []);
@@ -136,7 +142,7 @@ export default function Layout() {
           {sidebar(true, true)}
         </div>
       )}
-      <div className={cx('flex-1 min-w-0 flex flex-col transition-[padding] duration-300', pinned ? 'lg:pl-[272px]' : 'lg:pl-[108px]')}>
+      <div className={cx('flex-1 min-w-0 flex flex-col transition-[padding] duration-300', pinned ? 'sb-pad-open' : 'lg:pl-[108px]')}>
         <Topbar crumb={crumb} onMenu={() => setMobileOpen(true)} onSearch={() => setSearchOpen(true)} dash={dash} />
         <main className="flex-1 overflow-y-auto">
           <div key={loc.pathname} className="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8 py-6 page-enter"><Suspense fallback={<Spinner />}><Outlet /></Suspense></div>

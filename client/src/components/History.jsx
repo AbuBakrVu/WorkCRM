@@ -13,13 +13,14 @@ const FIELDS = {
   contract_no: 'Номер договора', contract_date: 'Дата договора', number: 'Номер', date: 'Дата', cancelled: 'Отменён',
   phone: 'Телефон', email: 'Email', inn: 'ИНН', kpp: 'КПП', ogrn: 'ОГРН', address: 'Адрес', contact_name: 'Контакт', full_name: 'Полное наименование',
   bank_name: 'Банк', bik: 'БИК', account: 'Р/с', corr_account: 'К/с', director_name: 'Руководитель', director_title: 'Должность руководителя', type: 'Тип',
-  hours_limit: 'Лимит часов', model: 'Модель', serial: 'Серийный номер', inventory_no: 'Инв. номер', ip: 'IP', mac: 'MAC', owner: 'Пользователь', warranty_until: 'Гарантия до', purchase_date: 'Дата покупки', body: 'Текст', pinned: 'Закреплено', asset_id: 'Устройство', monthly_fee: 'Абонплата', overage_rate: 'Ставка перерасхода', active: 'Активен', budget: 'Бюджет', price: 'Цена', unit: 'Ед.',
+  hours_limit: 'Лимит часов', deal_type: 'Тип сделки', next_step: 'Следующий шаг', next_step_date: 'Дата следующего шага', model: 'Модель', serial: 'Серийный номер', inventory_no: 'Инв. номер', ip: 'IP', mac: 'MAC', owner: 'Пользователь', warranty_until: 'Гарантия до', purchase_date: 'Дата покупки', body: 'Текст', pinned: 'Закреплено', asset_id: 'Устройство', monthly_fee: 'Абонплата', overage_rate: 'Ставка перерасхода', active: 'Активен', budget: 'Бюджет', price: 'Цена', unit: 'Ед.',
   vat_rate: 'Ставка НДС', role: 'Роль', position: 'Должность', hourly_rate: 'Ставка в час', due_at: 'Срок реакции', manual_progress: 'Прогресс', visible: 'Видимость',
 };
 const VALUES = {
   status: { ...Object.fromEntries(Object.entries(TASK_STATUS).map(([k, v]) => [k, v.label])), ...Object.fromEntries(Object.entries(TICKET_STATUS).map(([k, v]) => [k, v.label])), ...Object.fromEntries(Object.entries(PROJECT_STATUS).map(([k, v]) => [k, v.label])) },
   stage: Object.fromEntries(Object.entries(DEAL_STAGE).map(([k, v]) => [k, v.label])),
   priority: Object.fromEntries(Object.entries(TICKET_PRIORITY).map(([k, v]) => [k, v.label])),
+  deal_type: { once: 'Разовая', monthly: 'Ежемесячная' },
   vat_mode: VAT_MODE, vat_rate: Object.fromEntries(VAT_RATES.map((v) => [v.value, v.label])),
   cancelled: { 0: 'нет', 1: 'да' }, active: { 0: 'нет', 1: 'да' },
 };

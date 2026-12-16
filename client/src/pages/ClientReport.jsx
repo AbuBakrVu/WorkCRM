@@ -78,7 +78,7 @@ export default function ClientReport({ portal = false }) {
           <Box label="Затрачено времени" value={hrs(d.total_sec)} />
           <Box label="Закрыто задач" value={d.closed.length} />
           <Box label="Решено заявок" value={d.tickets.length} />
-          {k && (<>
+          {k?.hours_limit > 0 && (<>
             <Box label="Лимит по договору" value={`${String(k.hours_limit).replace('.', ',')} ч`} />
             <Box label="Остаток" value={usedH <= k.hours_limit ? `${(Math.round((k.hours_limit - usedH) * 10) / 10).toString().replace('.', ',')} ч` : '—'} />
             <Box label="Сверх лимита" value={usedH > k.hours_limit ? `${(Math.round((usedH - k.hours_limit) * 10) / 10).toString().replace('.', ',')} ч` : 'нет'} warn={usedH > k.hours_limit} />

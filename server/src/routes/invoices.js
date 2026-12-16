@@ -65,7 +65,7 @@ function writeInvoiceItems(id, items, mode) {
 }
 export const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 // Создать счёт (из формы, из сделки или по расписанию)
-function createInvoice(src, userId) {
+export function createInvoice(src, userId) {
   const date = isDate(src.date) ? src.date : todayMsk();
   const vat_mode = src.vat_mode === 'included' ? 'included' : 'above';
   const items = cleanItems(src.items);
@@ -79,7 +79,7 @@ function createInvoice(src, userId) {
     return id;
   });
 }
-function recalcPaid(id) {
+export function recalcPaid(id) {
   const sum = get('SELECT COALESCE(SUM(amount),0) s, MAX(date) d FROM invoice_payments WHERE invoice_id = ?', id);
   const inv = get('SELECT total FROM invoices WHERE id = ?', id);
   update('invoices', id, { paid: Math.round(sum.s * 100) / 100, paid_at: sum.s >= inv.total - 0.005 && sum.s > 0 ? sum.d : null });
@@ -255,7 +255,7 @@ api.delete('/invoice-schedules/:id', requireRole('admin', 'manager'), wrap((req)
 
 /* ---------- абонентское обслуживание ---------- */
 const CONTRACT_FIELDS = ['client_id', 'project_id', 'title', 'hours_limit', 'monthly_fee', 'overage_rate', 'start_date', 'end_date', 'active', 'notes'];
-export const CONTRACT_SELECT = `SELECT k.*, c.name client_name, p.name project_name FROM support_contracts k
+export const CONTRACT_SELECT = `SELECT k.*, c.name client_name, p.name project_name, (SELECT company_id FROM deals d WHERE d.id = k.deal_id) deal_company_id FROM support_contracts k
   LEFT JOIN clients c ON c.id = k.client_id LEFT JOIN projects p ON p.id = k.project_id`;
 // Время по договору за месяц (YYYY-MM, по МСК): проекты клиента/договора + заявки клиента
 // Часы задачи с «Датой в отчёте» относятся к месяцу этой даты
@@ -269,7 +269,7 @@ export function contractUsage(k, month) {
   // Секунды не считаем: каждая запись округляется до минуты (BILL_SEC)
   const used = get(`SELECT COALESCE(SUM(${BILL_SEC}),0) s ${CONTRACT_ENTRIES}`, ...contractArgs(k, month)).s;
   const usedH = used / 3600;
-  const over = Math.max(0, usedH - k.hours_limit);
+  const over = k.hours_limit ? Math.max(0, usedH - k.hours_limit) : 0; // лимит 0 — часы не ограничены
   return { month, used_sec: used, used_hours: Math.round(usedH * 100) / 100, over_hours: Math.round(over * 100) / 100,
     over_amount: Math.round(over * k.overage_rate * 100) / 100, pct: k.hours_limit ? Math.round((usedH / k.hours_limit) * 100) : null };
 }

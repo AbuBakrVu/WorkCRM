@@ -229,3 +229,37 @@ html.dark .sb-action.on { color: #fff; }
 /* Таблица задач в проекте: вертикальные разделители колонок, как в сетке */
 .task-grid th + th, .task-grid td + td { border-left: 1px solid var(--color-line); }
 .task-grid th:nth-child(2), .task-grid td:nth-child(2) { border-left: 0; }
+
+/* ---------- Отступ страницы под раскрытое меню ---------- */
+@media (min-width: 1024px) { .sb-pad-open { padding-left: 272px; } }
+
+/* ---------- Компактный вид (html.compact): меняются только размеры, цвета и раскладка прежние.
+   --spacing — базовый шаг Tailwind 4: от него считаются высоты кнопок, отступы карточек и таблиц ---------- */
+@media (min-width: 1024px) {
+  html.compact { --spacing: 3.35px; }
+  html.compact body { font-size: 13px; }
+
+  /* Меню */
+  html.compact .sb { --sb-w-open: 216px; gap: 8px; padding: 12px 16px; border-radius: 18px; }
+  html.compact .sb-pad-open { padding-left: 244px; }
+  html.compact .sb-item { height: 34px; gap: 4px; }
+  html.compact .sb-item::before, html.compact .sb:hover .sb-item::before, html.compact .sb.sb-open .sb-item::before { height: 32px; border-radius: 9px; }
+  html.compact .sb-item > span { font-size: 13px; }
+  html.compact .sb-item > .sb-ico { width: 18px; height: 18px; margin: 0 13px; }
+  html.compact .sb-sec { height: 26px; }
+  html.compact .sb:hover .sb-actions, html.compact .sb.sb-open .sb-actions { height: 36px; }
+  html.compact .sb:hover .sb-action, html.compact .sb.sb-open .sb-action { width: 36px; height: 36px; border-radius: 10px; }
+  html.compact .sb:hover .sb-action:nth-child(2), html.compact .sb.sb-open .sb-action:nth-child(2) { left: 49px; }
+  html.compact .sb:hover .sb-action:nth-child(3), html.compact .sb.sb-open .sb-action:nth-child(3) { left: 98px; }
+  html.compact .sb:hover .sb-action:nth-child(4), html.compact .sb.sb-open .sb-action:nth-child(4) { left: 147px; }
+
+  /* Таблицы: строка около 40px */
+  html.compact .th { padding: 6px 12px; font-size: 12px; }
+  html.compact .td { padding: 5px 12px; }
+  html.compact .task-grid th + th, html.compact .task-grid td + td { border-left: 0; }
+
+  /* Заголовок страницы и карточки-показатели */
+  html.compact h1 { font-size: 21px; }
+  html.compact .stat-value { font-size: 23px; margin-top: 4px; }
+  html.compact .stat-card { border-radius: 14px; padding: 10px 14px; }
+}

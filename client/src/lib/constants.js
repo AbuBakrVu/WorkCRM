@@ -64,6 +64,8 @@ export const DEAL_STAGE = {
 };
 // Вероятность сделки: указанная вручную или по этапу
 export const dealProb = (d) => (d.probability ?? DEAL_STAGE[d.stage]?.prob ?? 0);
+export const DEAL_TYPE = { once: 'Разовая продажа', monthly: 'Ежемесячное обслуживание' };
+export const isMonthly = (d) => d.deal_type === 'monthly';
 export const LOST_REASONS = ['Дорого', 'Выбрали конкурента', 'Нет бюджета', 'Не вышли на связь', 'Проект отменён / отложен', 'Не подошли условия или сроки', 'Другое'];
 
 export const CLIENT_TYPE = { company: 'Организация', person: 'Частное лицо', internal: 'Внутренний' };
