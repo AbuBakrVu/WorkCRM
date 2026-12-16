@@ -98,6 +98,7 @@ export function onTicketResolved(ticketId) {
 const baseUrl = () => (getSetting('public_url') || '').replace(/\/$/, '');
 const ticketLink = (id) => (baseUrl() ? `${baseUrl()}/tickets?open=${id}` : null);
 const taskLink = (projectId, id) => (baseUrl() ? `${baseUrl()}/projects?open=${projectId}&task=${id}` : null);
+export const roadmapLink = (mapId, itemId) => (baseUrl() ? `${baseUrl()}/roadmaps?map=${mapId}&item=${itemId}` : null);
 const managers = () => all("SELECT id FROM users WHERE active = 1 AND role IN ('admin','manager')").map((u) => u.id);
 
 // Отправить сотрудникам в Telegram (если подключили и не отключили уведомления). Ошибки не мешают основной операции.
@@ -111,7 +112,7 @@ export function pushTeam(userIds, html, link) {
   }
 }
 // Колокольчик в CRM + Telegram
-function notifyUsers(userIds, { kind, entity, entityId, text, html, link, fromUserId = null }) {
+export function notifyUsers(userIds, { kind, entity, entityId, text, html, link, fromUserId = null }) {
   const uniq = [...new Set((userIds || []).filter(Boolean).map(Number))].filter((id) => id !== fromUserId);
   for (const uid of uniq) insert('notifications', { user_id: uid, kind, entity, entity_id: entityId, from_user_id: fromUserId, text: String(text || '').slice(0, 200) });
   pushTeam(uniq, html, link);

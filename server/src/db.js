@@ -671,6 +671,65 @@ const MIGRATIONS = [
     }
     for (const row of d.prepare('SELECT snapshot FROM trash ORDER BY id').all()) restoreDates(JSON.parse(row.snapshot));
   },
+  // 24. Дорожные карты проектов: карта → модули (parent_id IS NULL) → функции; обсуждение, голоса, связанные задачи.
+  //     visibility: 'all' — видят все сотрудники, 'members' — только выбранные (roadmap_members), автор и администраторы.
+  //     proposed = 1 — предложение сотрудника, ждёт решения редактора карты
+  (d) => {
+    const now = "DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))";
+    d.exec(`CREATE TABLE roadmaps (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT,
+        project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+        visibility TEXT NOT NULL DEFAULT 'all' CHECK (visibility IN ('all','members')),
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL ${now}
+      );
+      CREATE TABLE roadmap_members (
+        roadmap_id INTEGER NOT NULL REFERENCES roadmaps(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY (roadmap_id, user_id)
+      );
+      CREATE TABLE roadmap_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        roadmap_id INTEGER NOT NULL REFERENCES roadmaps(id) ON DELETE CASCADE,
+        parent_id INTEGER REFERENCES roadmap_items(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        body TEXT,
+        status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('idea','planned','in_progress','done')),
+        priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('high','normal','low')),
+        version TEXT,
+        assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        due_date TEXT,
+        done_at TEXT,
+        proposed INTEGER NOT NULL DEFAULT 0,
+        position INTEGER NOT NULL DEFAULT 0,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL ${now}
+      );
+      CREATE INDEX idx_roadmap_items ON roadmap_items(roadmap_id, parent_id, position);
+      CREATE INDEX idx_roadmap_items_parent ON roadmap_items(parent_id);
+      CREATE TABLE roadmap_votes (
+        item_id INTEGER NOT NULL REFERENCES roadmap_items(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY (item_id, user_id)
+      );
+      CREATE TABLE roadmap_comments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id INTEGER NOT NULL REFERENCES roadmap_items(id) ON DELETE CASCADE,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        kind TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text','system')),
+        body TEXT NOT NULL,
+        created_at TEXT NOT NULL ${now}
+      );
+      CREATE INDEX idx_roadmap_comments ON roadmap_comments(item_id, id);
+      CREATE TABLE roadmap_item_tasks (
+        item_id INTEGER NOT NULL REFERENCES roadmap_items(id) ON DELETE CASCADE,
+        task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        PRIMARY KEY (item_id, task_id)
+      );
+      CREATE INDEX idx_roadmap_item_tasks ON roadmap_item_tasks(task_id);`);
+  },
 ];
 
 {

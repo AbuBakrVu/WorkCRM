@@ -399,8 +399,10 @@ export function notifyMentions({ text, entity, entityId, authorId }) {
 api.get('/notifications', wrap((req) => ({
   unread: get('SELECT COUNT(*) c FROM notifications WHERE user_id = ? AND read_at IS NULL', req.user.id).c,
   items: all(`SELECT n.*, u.name from_name, u.color from_color,
-      CASE n.entity WHEN 'task' THEN (SELECT title FROM tasks WHERE id = n.entity_id) ELSE (SELECT title FROM tickets WHERE id = n.entity_id) END entity_title,
-      CASE n.entity WHEN 'task' THEN (SELECT project_id FROM tasks WHERE id = n.entity_id) END project_id
+      CASE n.entity WHEN 'task' THEN (SELECT title FROM tasks WHERE id = n.entity_id)
+        WHEN 'roadmap_item' THEN (SELECT title FROM roadmap_items WHERE id = n.entity_id) ELSE (SELECT title FROM tickets WHERE id = n.entity_id) END entity_title,
+      CASE n.entity WHEN 'task' THEN (SELECT project_id FROM tasks WHERE id = n.entity_id) END project_id,
+      CASE n.entity WHEN 'roadmap_item' THEN (SELECT roadmap_id FROM roadmap_items WHERE id = n.entity_id) END roadmap_id
     FROM notifications n LEFT JOIN users u ON u.id = n.from_user_id WHERE n.user_id = ? ORDER BY n.id DESC LIMIT 30`, req.user.id),
 })));
 // { ids: [..] } — отметить прочитанными выбранные; без ids — все

@@ -18,6 +18,7 @@ const Invoices = lazy(() => import('./pages/Invoices'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Assets = lazy(() => import('./pages/Assets'));
 const Kb = lazy(() => import('./pages/Kb'));
+const Roadmaps = lazy(() => import('./pages/Roadmaps'));
 const ClientReport = lazy(() => import('./pages/ClientReport'));
 const Portal = lazy(() => import('./pages/Portal'));
 import Hub from './components/Hub';
@@ -61,6 +62,7 @@ function Gate() {
         <Route path="projects" element={<Projects />} />
         <Route path="tickets" element={<Tickets />} />
         <Route path="infra/:tab?" element={<Hub title="ИТ-инфраструктура" base="/infra" tabs={INFRA} />} />
+        <Route path="roadmaps" element={<Roadmaps />} />
         <Route path="clients" element={<Clients />} />
         <Route path="pipeline" element={<Pipeline />} />
         {isManager && <Route path="finance/:tab?" element={<Hub title="Финансы" base="/finance" tabs={FINANCE} />} />}

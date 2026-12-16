@@ -12,6 +12,15 @@ export const TASK_STATUS = {
   done: { label: 'Закрыта', color: 'var(--color-st-done)' },
 };
 
+// Дорожные карты: статусы и приоритеты функций
+export const ROADMAP_STATUS = {
+  done: { label: 'Сделано', color: 'var(--color-st-done)' },
+  in_progress: { label: 'В работе', color: 'var(--color-st-progress)' },
+  planned: { label: 'Запланировано', color: 'var(--color-st-review)' },
+  idea: { label: 'Идея', color: 'var(--color-st-planned)' },
+};
+export const ROADMAP_PRIORITY = { high: 'Высокий', normal: 'Обычный', low: 'Низкий' };
+
 // Фильтр задач на странице проектов
 export const TASK_FILTERS = {
   open: { label: 'Открытые', test: (t) => t.status !== 'done' },

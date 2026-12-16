@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, FolderKanban, Ticket, Timer, Building2, Handshake, Wallet, Settings, LogOut, Search,
-  Moon, Sun, Monitor, BookOpen, Pin, PinOff, Plus, Play, Pause, Square, Bell, Menu, Command, FileText, ListTodo,
+  Moon, Sun, Monitor, BookOpen, Pin, PinOff, Plus, Play, Pause, Square, Bell, Menu, Command, FileText, ListTodo, Route as RouteIcon,
 } from 'lucide-react';
 import { useApp, useLoad, useNow, useStored, timerSeconds } from '../lib/store';
 import { api } from '../lib/api';
@@ -16,6 +16,7 @@ const NAV = [
   { section: 'Управление', items: [
     { to: '/', label: 'Дашборд', icon: LayoutDashboard, end: true },
     { to: '/projects', label: 'Проекты', icon: FolderKanban },
+    { to: '/roadmaps', label: 'Дорожные карты', icon: RouteIcon },
     { to: '/tickets', label: 'Заявки', icon: Ticket, badge: 'tickets' },
     { to: '/infra', label: 'ИТ-инфраструктура', icon: Monitor },
   ] },
@@ -28,10 +29,11 @@ const NAV = [
   ] },
 ];
 
-const TITLES = { '/': 'Дашборд', '/projects': 'Проекты', '/tickets': 'Заявки', '/infra': 'ИТ-инфраструктура',
+const TITLES = { '/': 'Дашборд', '/projects': 'Проекты', '/tickets': 'Заявки', '/infra': 'ИТ-инфраструктура', '/roadmaps': 'Дорожные карты',
   '/clients': 'Клиенты', '/pipeline': 'Воронка сделок', '/finance': 'Финансы', '/settings': 'Настройки' };
 
-const NOTIFY_TEXT = { mention: 'упомянул(а) вас', assigned: 'назначено вам', ticket: 'новая заявка из мессенджера', message: 'новое сообщение клиента', sla: 'просрочен SLA' };
+const NOTIFY_TEXT = { mention: 'упомянул(а) вас', assigned: 'назначено вам', ticket: 'новая заявка из мессенджера', message: 'новое сообщение клиента', sla: 'просрочен SLA',
+  roadmap_status: 'изменил(а) статус', roadmap_comment: 'комментирует', roadmap_proposal: 'предлагает функцию', roadmap_accepted: 'принял(а) ваше предложение' };
 
 export default function Layout() {
   const { user, isManager, projects, logout } = useApp();
@@ -207,7 +209,7 @@ function NotificationsButton({ activity }) {
   const open = async (n, close) => {
     close();
     if (!n.read_at) { await api.post('/notifications/read', { ids: [n.id] }).catch(() => {}); load(); }
-    nav(n.entity === 'ticket' ? `/tickets?open=${n.entity_id}` : `/projects?open=${n.project_id}&task=${n.entity_id}`);
+    nav(n.entity === 'roadmap_item' ? `/roadmaps?map=${n.roadmap_id}&item=${n.entity_id}` : n.entity === 'ticket' ? `/tickets?open=${n.entity_id}` : `/projects?open=${n.project_id}&task=${n.entity_id}`);
   };
   const readAll = async () => { await api.post('/notifications/read', {}).catch(() => {}); load(); };
   return (
@@ -231,7 +233,7 @@ function NotificationsButton({ activity }) {
                 <button key={n.id} onClick={() => open(n, close)} className="w-full text-left flex gap-2.5 px-2.5 py-2 rounded-lg hover:bg-canvas">
                   <Avatar user={{ name: n.from_name || '?', color: n.from_color }} size={26} ring={false} />
                   <div className="min-w-0 flex-1 text-[12.5px] leading-snug">
-                    <div>{n.from_name && <span className="font-medium text-ink">{n.from_name} </span>}<span className="text-ink-2">{NOTIFY_TEXT[n.kind] || NOTIFY_TEXT.mention} · {n.entity === 'ticket' ? `заявка #${n.entity_id}` : 'задача'} «{n.entity_title}»</span></div>
+                    <div>{n.from_name && <span className="font-medium text-ink">{n.from_name} </span>}<span className="text-ink-2">{NOTIFY_TEXT[n.kind] || NOTIFY_TEXT.mention} · {n.entity === 'roadmap_item' ? 'функция' : n.entity === 'ticket' ? `заявка #${n.entity_id}` : 'задача'} «{n.entity_title}»</span></div>
                     <div className="text-ink-3 truncate mt-0.5">{n.text}</div>
                     <div className="text-[11px] text-ink-3 mt-0.5">{timeAgo(n.created_at)}</div>
                   </div>

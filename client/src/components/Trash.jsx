@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { Button, Card, Empty, Spinner, ConfirmButton, Avatar, Segmented, cx, userOptions, Select } from './ui';
 
-const ENTITY = { task: 'Задача', project: 'Проект', client: 'Клиент', deal: 'Сделка', ticket: 'Заявка', invoice: 'Счёт', contract: 'Абонентка', transaction: 'Операция' };
+const ENTITY = { task: 'Задача', project: 'Проект', client: 'Клиент', deal: 'Сделка', ticket: 'Заявка', invoice: 'Счёт', contract: 'Абонентка', transaction: 'Операция', roadmap: 'Дорожная карта', roadmap_item: 'Функция' };
 
 export function TrashSettings() {
   const { data, reload } = useLoad('/trash');
