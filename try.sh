@@ -3,6 +3,7 @@
 #   ./try.sh start — сохранить базу, запустить новую версию, добавить демо-данные
 #   ./try.sh undo  — не понравилось: вернуть прежнюю версию и базу
 #   ./try.sh keep  — понравилось: убрать демо-данные, оставить новую версию (ветка proba уже должна быть влита в main)
+#   ./try.sh clean — проба уже закончена: убрать только демо-данные, остальное в базе не трогать
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -79,5 +80,16 @@ keep() {
   say "Новая версия осталась, демо-данные убраны."
 }
 
-case "${1:-}" in start) start;; undo) undo;; keep) keep;; *) sed -n '2,5p' "$0"; exit 1;; esac
+clean() {
+  has_copy && die "Проба ещё идёт. Завершите её: ./try.sh undo или ./try.sh keep"
+  local run=(docker compose exec -T crm node --disable-warning=ExperimentalWarning src/demo-clean.js) code=0
+  "${run[@]}" </dev/null || code=$?
+  [ "$code" = 0 ] && return 0
+  [ "$code" = 10 ] || die "Не получилось прочитать базу. Ничего не изменено"
+  sure "Сделать копию базы и удалить это?"
+  docker compose exec -T crm npm run --silent backup </dev/null
+  "${run[@]}" --yes </dev/null
+}
+
+case "${1:-}" in start) start;; clean) clean;; undo) undo;; keep) keep;; *) sed -n '2,6p' "$0"; exit 1;; esac
 exit 0
