@@ -99,6 +99,16 @@ test('дорожные карты: доступ, статусы, голоса, �
   // повторная загрузка того же списка ничего не дублирует
   assert.deepEqual((await call('POST', `/roadmaps/${map.id}/import`, { outline: `${outline}\n[ ] NetFlow` }, admin)).data, { added: 1, skipped: 3 });
 
+  // только описания: статусы и состав карты не меняются, перенесённая функция находится по названию
+  const was = (await call('GET', `/roadmaps/${map.id}`, null, admin)).data.items;
+  const upd = await call('POST', `/roadmaps/${map.id}/import`, { bodies_only: true, outline: '# Серверы\n[ ] Агент Linux — новое описание\n[x] Агент macOS\n# Другой модуль\n[x] SNMP — опрос\n[x] Удалённая — текст' }, admin);
+  assert.deepEqual(upd.data, { updated: 2, same: 0, missing: 1 });
+  const now = (await call('GET', `/roadmaps/${map.id}`, null, admin)).data.items;
+  const strip = (l) => l.map(({ body, ...x }) => x);
+  assert.deepEqual(strip(now), strip(was));
+  assert.deepEqual(['Агент Linux', 'SNMP', 'Агент macOS'].map((t) => now.find((i) => i.title === t).body), ['Новое описание', 'Опрос', was.find((i) => i.title === 'Агент macOS').body]);
+  assert.equal((await call('POST', `/roadmaps/${map.id}/import`, { bodies_only: true, outline: '- SNMP — x' }, dir.c)).status, 403);
+
   // корзина возвращает всё: функции, голоса, комментарии, связи
   const before = (await call('GET', `/roadmaps/${map.id}`, null, admin)).data;
   await call('DELETE', `/roadmaps/${map.id}`, null, admin);

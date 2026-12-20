@@ -222,7 +222,7 @@ function ItemNode({ item, dim, onOpen, onStatus }) {
     <div className={cx('w-full h-full flex items-center rounded-xl border-[1.5px] transition', item.status === 'idea' && 'border-dashed', dim && 'opacity-20')}
       style={{ borderColor: `color-mix(in srgb, ${c} 70%, var(--color-ink-3))`, background: `color-mix(in srgb, ${c} ${item.status === 'done' ? 16 : item.status === 'idea' ? 0 : 13}%, var(--color-panel))` }}>
       <StatusMenu item={item} onStatus={onStatus} className="h-11 pl-3 pr-2.5" />
-      <button onClick={() => onOpen(item)} title={item.title} className="flex-1 min-w-0 h-full pr-3 flex items-center gap-2 text-left">
+      <button onClick={() => onOpen(item)} title={item.body ? `${item.title}\n\n${item.body}` : item.title} className="flex-1 min-w-0 h-full pr-3 flex items-center gap-2 text-left">
         <span className="flex-1 min-w-0 text-[13px] leading-[1.25] font-medium text-ink line-clamp-2">{item.title}</span>
         {item.priority === 'high' && item.status !== 'done' && <Flag size={13} className="text-red-600 shrink-0" aria-label="Высокий приоритет" />}
         {item.comments_count > 0 && <span className="inline-flex items-center gap-1 text-[11.5px] text-ink-2 tabular shrink-0"><MessageSquare size={12} />{item.comments_count}</span>}
@@ -357,14 +357,27 @@ function ItemModal({ item, mapId, modules, onClose, onSaved }) {
 
 function ImportModal({ mapId, onClose, onSaved }) {
   const { toast } = useApp();
-  const [f, set] = useForm({ outline: '' });
+  const [f, set] = useForm({ outline: '', bodies_only: false });
   const save = async () => {
     need(f.outline, 'Вставьте список функций');
     const r = await api.post(`/roadmaps/${mapId}/import`, f);
+    if (f.bodies_only) {
+      if (!r.updated && !r.same) throw new Error(r.missing ? 'Функций с такими названиями в карте нет' : 'В тексте не нашлось ни одного описания');
+      toast(`Обновлено описаний: ${r.updated}${r.missing ? `, нет в карте: ${r.missing}` : ''}`);
+      return onSaved();
+    }
     if (!r.added && !r.skipped) throw new Error('В тексте не нашлось ни одной функции');
     toast(`Добавлено: ${r.added}${r.skipped ? `, уже были в карте: ${r.skipped}` : ''}`); onSaved();
   };
-  return <FormModal title="Добавить списком" width={680} submitLabel="Добавить" onClose={onClose} onSubmit={save}><OutlineField value={f.outline} onChange={set('outline')} /></FormModal>;
+  return (
+    <FormModal title="Добавить списком" width={680} submitLabel={f.bodies_only ? 'Обновить описания' : 'Добавить'} onClose={onClose} onSubmit={save}>
+      <OutlineField value={f.outline} onChange={set('outline')} />
+      <label className="sm:col-span-2 flex items-start gap-2.5 text-[13.5px] cursor-pointer">
+        <input type="checkbox" className="mt-1 accent-[var(--color-brand)]" checked={f.bodies_only} onChange={(e) => set('bodies_only')(e.target.checked)} />
+        <span>Только обновить описания<span className="block text-[12.5px] text-ink-3">У функций с такими же названиями заменятся описания. Статусы и обсуждение останутся, новые функции не добавятся</span></span>
+      </label>
+    </FormModal>
+  );
 }
 
 function ProposeModal({ mapId, onClose, onSaved }) {

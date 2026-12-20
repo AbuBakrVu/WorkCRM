@@ -98,6 +98,23 @@ function importOutline(mapId, text, userId) {
   return { added, skipped };
 }
 
+// Обновить только описания уже добавленных функций. Ищем по названию: сначала в том же модуле, затем во всей карте
+// (функцию могли перенести). Статусы, обсуждение и голоса не меняются, новые функции не добавляются
+function updateBodies(mapId, text) {
+  const key = (s) => s.trim().toLowerCase();
+  const have = all(`SELECT i.id, i.title, i.body, p.title module FROM roadmap_items i JOIN roadmap_items p ON p.id = i.parent_id WHERE i.roadmap_id = ?`, mapId);
+  let updated = 0, same = 0, missing = 0;
+  for (const m of parseOutline(String(text || '').slice(0, 300000))) for (const it of m.items) {
+    if (!it.body) continue;
+    const named = have.filter((x) => key(x.title) === key(it.title));
+    const found = named.find((x) => key(x.module) === key(m.title)) || (named.length === 1 ? named[0] : null);
+    if (!found) missing++;
+    else if (found.body === it.body) same++;
+    else { update('roadmap_items', found.id, { body: it.body }); updated++; }
+  }
+  return { updated, same, missing };
+}
+
 api.get('/roadmaps', wrap((req) => (req.user.role === 'admin' ? all(`${MAP_SELECT} ORDER BY m.id`)
   : all(`${MAP_SELECT} WHERE ${VISIBLE} ORDER BY m.id`, req.user.id, req.user.id))));
 api.get('/roadmaps/:id', wrap((req) => mapOut(mapFor(idParam(req), req.user).id, req.user)));
@@ -121,7 +138,7 @@ api.put('/roadmaps/:id', wrap((req) => {
 }));
 api.post('/roadmaps/:id/import', wrap((req) => {
   const { id } = mapFor(idParam(req), req.user, true);
-  return tx(() => importOutline(id, req.body?.outline, req.user.id));
+  return tx(() => (req.body?.bodies_only ? updateBodies(id, req.body.outline) : importOutline(id, req.body?.outline, req.user.id)));
 }));
 api.delete('/roadmaps/:id', wrap((req) => {
   const m = mapFor(idParam(req), req.user, true);
