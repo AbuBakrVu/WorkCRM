@@ -128,7 +128,7 @@ WantedBy=multi-user.target
 Горячая копия базы без остановки (SQLite `VACUUM INTO`), хранятся последние 14. Файлы из задач лежат в `data/uploads` — копируйте эту папку отдельно (например, `rsync`):
 
 ```bash
-docker compose exec crm npm run backup          # → data/backups/crm-ГГГГ-ММ-ДД_ЧЧ-ММ.db
+docker compose exec crm npm run backup          # → data/backups/crm-ГГГГ-ММ-ДД_ЧЧ-ММ-СС.db
 ```
 
 Ежедневно в 3:00 (crontab на VPS):
