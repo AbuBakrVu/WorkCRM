@@ -27,7 +27,7 @@ export { startMessengers, runSlaAlerts } from './routes/messengers.js';
 /* ---------- errors ---------- */
 api.use((req, res) => res.status(404).json({ error: 'Маршрут не найден' }));
 api.use((err, req, res, _next) => {
-  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
   if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'Файл слишком большой (максимум 25 МБ)' });
   const msg = String(err?.message || err);
   if (msg.includes('CHECK constraint')) return res.status(400).json({ error: 'Недопустимое значение поля' });

@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const PORT = 3900 + Math.floor(Math.random() * 90);
 const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-test-'));
-const env = { ...process.env, DATA_DIR: DIR, PORT: String(PORT), JWT_SECRET: 'test-secret' };
+const env = { ...process.env, DATA_DIR: DIR, PORT: String(PORT), JWT_SECRET: 'test-secret', TWOFA_REQUIRED: 'false' };
 const NODE = ['--disable-warning=ExperimentalWarning'];
 let srv;
 const base = `http://localhost:${PORT}/api`;

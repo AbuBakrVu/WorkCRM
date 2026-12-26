@@ -48,6 +48,8 @@ export function shortUA(ua = '') {
   return os ? `${b}, ${os}` : b;
 }
 
+export const loginResult = (r) => (r.ok ? 'Успешно' : { code: 'Пароль верный, код неверный', code_used: 'Пароль верный, код уже использован' }[r.reason] || 'Неверный пароль');
+
 export function AuthLogSettings() {
   const { users } = useApp();
   const [who, setWho] = useState(null);
@@ -68,7 +70,7 @@ export function AuthLogSettings() {
                 <tr key={r.id} className={cx('border-b border-line last:border-0', !r.ok && 'bg-red-50/50')}>
                   <td className="td tabular">{fmtDateTime(r.created_at)}</td>
                   <td className="td">{r.user_name ? <span className="flex items-center gap-2"><Avatar user={{ name: r.user_name, color: r.user_color }} size={22} ring={false} />{r.user_name}</span> : <span className="text-ink-3">{r.email || '—'}</span>}</td>
-                  <td className="td">{r.ok ? <span className="inline-flex items-center gap-1.5 text-emerald-600"><ShieldCheck size={14} />Успешно</span> : <span className="inline-flex items-center gap-1.5 text-red-600"><ShieldAlert size={14} />Неверный пароль</span>}</td>
+                  <td className="td">{r.ok ? <span className="inline-flex items-center gap-1.5 text-emerald-600"><ShieldCheck size={14} />Успешно</span> : <span className="inline-flex items-center gap-1.5 text-red-600"><ShieldAlert size={14} />{loginResult(r)}</span>}</td>
                   <td className="td tabular">{r.ip || '—'}</td>
                   <td className="td" title={r.user_agent}>{shortUA(r.user_agent)}</td>
                 </tr>

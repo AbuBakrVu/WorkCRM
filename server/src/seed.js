@@ -21,6 +21,8 @@ tx(() => {
   if (force) for (const t of ['task_comments', 'files', 'activity', 'transactions', 'time_entries', 'deals', 'ticket_comments', 'tickets', 'tasks', 'project_members', 'projects', 'clients', 'users'])
     db.exec(`DELETE FROM ${t}; DELETE FROM sqlite_sequence WHERE name='${t}';`);
 
+  // В тестовой базе двухфакторка не обязательна, чтобы входить одним паролем
+  run("INSERT INTO app_settings (key, value) VALUES ('twofa_required', '0') ON CONFLICT(key) DO UPDATE SET value = '0'");
   const pwd = hashPassword('demo12345');
   const users = [
     ['Администратор', 'admin@demo.ru', 'admin', 'Руководитель', '#4f46e5', 2500],

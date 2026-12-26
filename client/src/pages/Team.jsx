@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { UserPlus, Mail, Phone } from 'lucide-react';
+import { UserPlus, Mail, Phone, ShieldCheck, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../lib/store';
 import { api } from '../lib/api';
 import { ROLES, USER_COLORS } from '../lib/constants';
 import { fmtMoney } from '../lib/format';
 import { AuthLogSettings } from '../components/Trash';
+import { CodeModal, TwofaPolicy } from '../components/TwoFactor';
 import { Button, Card, Avatar, Modal, Field, Select, PageHeader, Pill, cx } from '../components/ui';
 
 export default function Team() {
@@ -16,6 +17,7 @@ export default function Team() {
     <div>
       <PageHeader title="Команда" subtitle="Сотрудники, роли и ставки"
         actions={<>{isManager && <Link className="chip" to="/finance/reports?view=team">Загрузка сотрудников</Link>}{isAdmin && <Button variant="primary" icon={UserPlus} onClick={() => setForm({})}>Добавить сотрудника</Button>}</>} />
+      {isAdmin && <TwofaPolicy />}
       <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
         {users.map((u) => (
           <Card key={u.id} className={cx('p-5', !u.active && 'opacity-60', isAdmin && 'cursor-pointer hover:shadow-md transition-shadow')} onClick={() => isAdmin && setForm(u)}>
@@ -29,6 +31,7 @@ export default function Team() {
             </div>
             <div className="mt-3 space-y-1 text-[12.5px] text-ink-2">
               <div className="flex items-center gap-2 truncate"><Mail size={13} className="text-ink-3" />{u.email}</div>
+              {isAdmin && !!u.active && <div className={cx('flex items-center gap-2', !u.twofa && 'text-amber-600')}>{u.twofa ? <ShieldCheck size={13} className="text-emerald-600" /> : <ShieldAlert size={13} />}{u.twofa ? 'Двухфакторка подключена' : 'Без двухфакторки'}</div>}
               {u.phone && <div className="flex items-center gap-2"><Phone size={13} className="text-ink-3" />{u.phone}</div>}
             </div>
             {isManager && u.hourly_rate > 0 && <div className="text-[11.5px] text-ink-3 mt-3">Ставка {fmtMoney(u.hourly_rate)}/ч</div>}
@@ -42,7 +45,9 @@ export default function Team() {
 }
 
 function UserModal({ u, onClose }) {
-  const { toast, bump } = useApp();
+  const { user, toast, bump } = useApp();
+  const [ask, setAsk] = useState(false);
+  const reset = async (code) => { await api.post(`/users/${f.id}/2fa-reset`, { code }); setF((x) => ({ ...x, twofa: 0 })); toast('Двухфакторка сброшена'); bump(); };
   const [f, setF] = useState({});
   useEffect(() => { if (u) setF({ role: 'member', active: 1, color: USER_COLORS[Math.floor(Math.random() * USER_COLORS.length)], ...u, password: '' }); }, [u]);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
@@ -70,7 +75,12 @@ function UserModal({ u, onClose }) {
           <div className="flex gap-2">{USER_COLORS.map((c) => <button type="button" key={c} onClick={() => set('color')(c)} className={cx('size-7 rounded-full', f.color === c && 'ring-2 ring-offset-2 ring-ink')} style={{ background: c }} />)}</div>
         </Field>
         {f.id && <label className="col-span-2 flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-violet size-4" checked={!!+f.active} onChange={(e) => set('active')(e.target.checked ? 1 : 0)} />Активен (может входить в систему)</label>}
+        {!!f.id && !!f.twofa && f.id !== user.id && <div className="col-span-2 flex items-center gap-3 rounded-xl border border-line px-3 py-2 text-[12.5px] text-ink-2">
+          <span className="flex-1">Потерян телефон? Сбросьте двухфакторку — сотрудник подключит её заново.</span>
+          <Button size="sm" type="button" onClick={() => (user.twofa ? setAsk(true) : reset().catch((e) => toast(e.message, 'error')))}>Сбросить</Button>
+        </div>}
       </form>
+      {ask && <CodeModal title={`Сбросить двухфакторку: ${f.name}`} text="Подтвердите своим кодом из приложения." action={reset} onClose={() => setAsk(false)} />}
     </Modal>
   );
 }

@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useApp } from '../lib/store';
 import { Button } from '../components/ui';
 import { MountainsArt, SunsetArt } from '../components/LoginArt';
+import { CodeInput } from '../components/TwoFactor';
 import './login.css';
 
 const Logo = () => (
@@ -36,6 +37,8 @@ export default function Login() {
   const [second, setSecond] = useState({ name: '', email: '', password: '' });
   const [err, setErr] = useState({});
   const [busy, setBusy] = useState(false);
+  const [step2, setStep2] = useState(null); // { ticket, which } — пароль принят, ждём код двухфакторки
+  const [code, setCode] = useState('');
 
   useEffect(() => { api.get('/auth/setup').then((r) => { setSetup(r.needsSetup); if (r.needsSetup) setView('second'); }).catch(() => {}); }, []);
 
@@ -58,8 +61,20 @@ export default function Login() {
   const submit = (which, url, body) => async (e) => {
     e.preventDefault();
     setErr({}); setBusy(true);
-    try { setUser(await api.post(url, body)); }
+    try {
+      const r = await api.post(url, body);
+      if (r.twofa_code) { setCode(''); setStep2({ ticket: r.ticket }); setView('signin'); } else setUser(r);
+    }
     catch (x) { setErr({ [which]: x.message }); }
+    finally { setBusy(false); }
+  };
+
+  const toPassword = () => { setStep2(null); setTeam((f) => ({ ...f, password: '' })); setSecond((f) => ({ ...f, password: '' })); };
+  const sendCode = async (c) => {
+    if (busy || !c) return;
+    setErr({}); setBusy(true);
+    try { setUser(await api.post('/auth/login/code', { ticket: step2.ticket, code: c })); }
+    catch (x) { setErr({ team: x.message }); setCode(''); if (x.code === 'ticket') toPassword(); }
     finally { setBusy(false); }
   };
 
@@ -105,7 +120,16 @@ export default function Login() {
 
         <div className="auth-form">
           <div className="auth-forms">
-            <form onSubmit={submit('team', '/auth/login', team)} inert={!isFirst}>
+            {step2 ? (
+              <form onSubmit={(e) => { e.preventDefault(); sendCode(code); }} inert={!isFirst}>
+                <h1 className="text-[17px] font-semibold mb-1">Код подтверждения</h1>
+                <p className="text-[13px] text-ink-2 mb-4">Введите 6 цифр из приложения-аутентификатора или резервный код.</p>
+                <CodeInput value={code} onChange={setCode} onComplete={sendCode} autoFocus className="mb-3.5" />
+                <Err text={err.team} />
+                <Button variant="primary" size="lg" className="w-full mt-1 h-11" disabled={busy || code.length < 6}>{busy ? 'Проверяю…' : 'Войти'}</Button>
+                <p className="auth-note"><button type="button" className="underline" onClick={() => { setErr({}); toPassword(); }}>Назад</button> · Нет ни телефона, ни резервных кодов? Администратор CRM сбросит защиту.</p>
+              </form>
+            ) : <form onSubmit={submit('team', '/auth/login', team)} inert={!isFirst}>
               <p className="auth-switch">
                 {setup ? <>Система ещё не настроена? <button type="button" onClick={() => setView('second')}>Первый запуск</button></>
                   : <>Вы клиент компании? <button type="button" onClick={() => setView('second')}>Кабинет клиента</button></>}
@@ -115,7 +139,7 @@ export default function Login() {
               <Err text={err.team} />
               <Button variant="primary" size="lg" className="w-full mt-1 h-11" disabled={busy}>{busy && isFirst ? 'Подождите…' : 'Войти'}</Button>
               <p className="auth-note">Нет доступа или забыли пароль? Обратитесь к администратору CRM.</p>
-            </form>
+            </form>}
 
             {setup ? (
               <form onSubmit={submit('second', '/auth/setup', second)} inert={isFirst}>

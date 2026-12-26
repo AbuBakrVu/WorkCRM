@@ -1,7 +1,7 @@
 import { all, get } from '../db.js';
 import { recordEvent, trashDelete } from '../audit.js';
 import { requireRole, encryptSecret, decryptSecret } from '../auth.js';
-import { api, notFound, wrap, pick, insert, update, idParam, required } from './shared.js';
+import { api, notFound, wrap, pick, insert, update, idParam, required, requireCode } from './shared.js';
 
 /* ---------- оборудование ---------- */
 const ASSET_FIELDS = ['client_id', 'project_id', 'type', 'name', 'model', 'serial', 'inventory_no', 'ip', 'mac', 'location', 'owner', 'purchase_date', 'warranty_until', 'status', 'notes'];
@@ -42,10 +42,11 @@ const KB_SELECT = `SELECT k.id, k.title, k.category, k.body, k.client_id, k.proj
   LEFT JOIN assets a ON a.id = k.asset_id LEFT JOIN users u ON u.id = COALESCE(k.updated_by, k.created_by)`;
 api.get('/kb', wrap(() => all(`${KB_SELECT} ORDER BY k.pinned DESC, k.updated_at DESC`)));
 api.get('/kb/:id', wrap((req) => get(`${KB_SELECT} WHERE k.id = ?`, idParam(req)) || (() => { throw notFound(); })()));
-// Секрет (пароли, ключи) хранится зашифрованным; показ — отдельным запросом и попадает в историю
-api.get('/kb/:id/secret', wrap((req) => {
+// Секрет (пароли, ключи) хранится зашифрованным; каждый показ — по коду двухфакторки и попадает в историю
+api.post('/kb/:id/secret', wrap((req) => {
   const k = get('SELECT id, secret FROM kb_articles WHERE id = ?', idParam(req));
   if (!k) throw notFound();
+  requireCode(req);
   recordEvent('kb', k.id, '_secret_viewed', null);
   return { secret: decryptSecret(k.secret) };
 }));

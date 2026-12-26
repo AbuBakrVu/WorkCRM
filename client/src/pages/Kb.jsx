@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Plus, Search, X, BookOpen, Pin, KeyRound, Eye, EyeOff, Copy, Pencil, Building2, Monitor, FolderOpen } from 'lucide-react';
 import { useApp, useLoad } from '../lib/store';
 import { api } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { Button, Card, Empty, Spinner, Drawer, Modal, Field, Select, ConfirmButton, PageHeader, cx } from '../components/ui';
+import { CodeModal } from '../components/TwoFactor';
 import { HistoryPanel } from '../components/History';
 import { ClientSelect } from '../components/ClientForm';
 import { ProjectSelect } from '../components/ProjectForm';
@@ -81,20 +82,35 @@ export default function Kb() {
   );
 }
 
+// Доступы открываются только по коду двухфакторки. Возвращает [спросить, окно]
+function useSecret(id, onValue) {
+  const { user, toast } = useApp();
+  const navigate = useNavigate();
+  const [ask, setAsk] = useState(false);
+  const open = () => {
+    if (user.twofa) return setAsk(true);
+    toast('Сначала подключите двухфакторку в профиле', 'error');
+    navigate('/settings/profile');
+  };
+  return [open, ask && <CodeModal title="Открыть доступы" text="Введите код из приложения. Просмотр запишется в историю."
+    action={async (code) => onValue((await api.post(`/kb/${id}/secret`, { code })).secret || '')} onClose={() => setAsk(false)} />];
+}
+
 function SecretBox({ id }) {
   const { toast } = useApp();
   const [val, setVal] = useState(null);
-  const show = async () => { try { setVal((await api.get(`/kb/${id}/secret`)).secret || ''); } catch (e) { toast(e.message, 'error'); } };
+  const [show, dialog] = useSecret(id, setVal);
   return (
     <div className="rounded-2xl border border-amber-300 bg-amber-50/60 p-4">
       <div className="flex items-center gap-2 mb-2"><KeyRound size={15} className="text-amber-600" /><span className="text-[13px] font-semibold">Доступы</span>
-        <span className="text-[11.5px] text-ink-3">хранятся зашифрованными, просмотр записывается в историю</span>
+        <span className="text-[11.5px] text-ink-3">хранятся зашифрованными, открываются по коду двухфакторки</span>
         <div className="ml-auto flex gap-1">
           {val != null && <button onClick={() => { navigator.clipboard?.writeText(val); toast('Скопировано'); }} className="size-8 grid place-items-center rounded-lg hover:bg-amber-100 text-amber-700" title="Скопировать"><Copy size={14} /></button>}
           <button onClick={() => (val == null ? show() : setVal(null))} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white border border-amber-300 text-[12.5px] font-medium text-amber-700">{val == null ? <><Eye size={14} />Показать</> : <><EyeOff size={14} />Скрыть</>}</button>
         </div>
       </div>
       {val == null ? <div className="font-mono text-[13px] text-ink-3 tracking-widest">••••••••••••</div> : <pre className="font-mono text-[13px] whitespace-pre-wrap break-all text-ink">{val}</pre>}
+      {dialog}
     </div>
   );
 }
@@ -115,7 +131,7 @@ function KbDrawer({ id, onClose, onEdit }) {
             {k.asset_name && <span className="inline-flex items-center gap-1"><Monitor size={12} />{k.asset_name}</span>}
             <span>Обновлено {fmtDateTime(k.updated_at)}{k.updated_by_name && ` · ${k.updated_by_name}`}</span>
           </div>
-          {!!k.has_secret && <SecretBox id={k.id} />}
+          {!!k.has_secret && <SecretBox key={k.id} id={k.id} />}
           {k.body ? <Rich text={k.body} /> : <div className="text-ink-3 text-[13px]">Текста нет</div>}
           <HistoryPanel entity="kb" id={k.id} />
           <div className="pt-2 border-t border-line"><ConfirmButton onConfirm={remove}>Удалить статью</ConfirmButton></div>
@@ -131,7 +147,8 @@ function KbModal({ article, cats, onClose, onSaved }) {
   const [f, setF] = useState({ ...article });
   const [secret, setSecret] = useState(null); // null — не меняем
   useEffect(() => { api.get('/assets').then(setAssets).catch(() => {}); }, []);
-  useEffect(() => { if (article.id && article.has_secret) api.get(`/kb/${article.id}/secret`).then((r) => setSecret(r.secret || '')).catch(() => {}); }, [article]);
+  const [openSecret, secretDialog] = useSecret(article.id, setSecret);
+  const locked = !!article.id && !!article.has_secret && secret == null;
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? (v.target.type === 'checkbox' ? v.target.checked : v.target.value) : v }));
   const save = async () => {
     if (!f.title?.trim()) return toast('Укажите заголовок', 'error');
@@ -152,10 +169,10 @@ function KbModal({ article, cats, onClose, onSaved }) {
           <textarea className="input font-[450]" rows={10} value={f.body || ''} onChange={set('body')} />
         </Field>
         <div className="col-span-2 rounded-2xl border border-amber-300 bg-amber-50/50 p-3.5">
-          <div className="flex items-center gap-2 text-[13px] font-semibold mb-2"><KeyRound size={15} className="text-amber-600" />Доступы (логины, пароли, ключи)
-            {secret == null && article.has_secret && <span className="text-[12px] font-normal text-ink-3">загрузка…</span>}</div>
-          <textarea className="input font-mono text-[12.5px]" rows={3} value={secret ?? ''} onChange={(e) => setSecret(e.target.value)} placeholder={'admin / P@ssw0rd\nWi-Fi: Office-5G / 12345678'} />
-          <div className="text-[11.5px] text-ink-3 mt-1">Шифруется на сервере; в списках и поиске не виден, показывается по кнопке.</div>
+          <div className="flex items-center gap-2 text-[13px] font-semibold mb-2"><KeyRound size={15} className="text-amber-600" />Доступы (логины, пароли, ключи)</div>
+          {locked ? <div className="flex items-center gap-3"><span className="font-mono text-[13px] text-ink-3 tracking-widest">••••••••••••</span><Button size="sm" type="button" icon={Eye} onClick={openSecret}>Открыть и изменить</Button></div> : <textarea className="input font-mono text-[12.5px]" rows={3} value={secret ?? ''} onChange={(e) => setSecret(e.target.value)} placeholder={'admin / P@ssw0rd\nWi-Fi: Office-5G / 12345678'} />}
+          {secretDialog}
+          <div className="text-[11.5px] text-ink-3 mt-1">Шифруется на сервере; в списках и поиске не виден, открывается только по коду двухфакторки. В «Текст» пароли не пишите — он виден всем сотрудникам.</div>
         </div>
         <label className="col-span-2 flex items-center gap-2 text-[13px] text-ink-2"><input type="checkbox" checked={!!f.pinned} onChange={set('pinned')} className="accent-[var(--color-brand)] size-4" /><Pin size={14} />Закрепить вверху</label>
       </div>

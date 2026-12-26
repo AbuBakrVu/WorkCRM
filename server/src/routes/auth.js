@@ -1,7 +1,10 @@
 import { all, get, run, logActivity } from '../db.js';
-import { requestUser } from '../audit.js';
-import { requireAuth, requireRole, issueToken, clearToken, hashPassword, checkPassword, publicUser, loginRateLimit } from '../auth.js';
-import { api, HttpError, bad, wrap, pick, insert, update, idParam, required } from './shared.js';
+import QRCode from 'qrcode';
+import { requestUser, recordEvent } from '../audit.js';
+import { requireAuth, requireRole, issueToken, clearToken, hashPassword, checkPassword, publicUser, loginRateLimit,
+  sessionUser, twofaRequired, issueTicket, readTicket, checkSecondFactor, codeBlocked, codeFailed, hashBackup, encryptSecret, decryptSecret } from '../auth.js';
+import { newSecret, matchStep, otpauthUrl, newBackupCodes } from '../totp.js';
+import { api, HttpError, bad, notFound, wrap, wrapAsync, pick, insert, update, idParam, required, requireCode, codeError } from './shared.js';
 
 /* ---------- auth ---------- */
 api.get('/health', (req, res) => res.json({ ok: true }));
@@ -18,8 +21,13 @@ api.post('/auth/setup', wrap((req, res) => {
   const id = insert('users', { name, email, password_hash: hashPassword(password), role: 'admin', color: '#4f46e5', position: 'Администратор' });
   const user = get('SELECT * FROM users WHERE id = ?', id);
   issueToken(res, user);
-  return publicUser(user);
+  return sessionUser(user);
 }));
+
+function logLogin(req, user, email, reason = null) {
+  const ip = String(req.ip || req.socket?.remoteAddress || '').replace(/^::ffff:/, '').slice(0, 64);
+  run('INSERT INTO auth_log (user_id, email, ok, ip, user_agent, reason) VALUES (?,?,?,?,?,?)', user?.id ?? null, String(email || '').slice(0, 120), reason ? 0 : 1, ip, String(req.get('user-agent') || '').slice(0, 300), reason);
+}
 
 api.post('/auth/login', loginRateLimit, wrap((req, res) => {
   const { email, password } = req.body || {};
@@ -33,11 +41,24 @@ api.post('/auth/login', loginRateLimit, wrap((req, res) => {
     }
   }
   const ok = !!user && checkPassword(String(password || ''), user.password_hash);
-  const ip = String(req.ip || req.socket?.remoteAddress || '').replace(/^::ffff:/, '').slice(0, 64);
-  run('INSERT INTO auth_log (user_id, email, ok, ip, user_agent) VALUES (?,?,?,?,?)', user?.id ?? null, String(email || '').slice(0, 120), ok ? 1 : 0, ip, String(req.get('user-agent') || '').slice(0, 300));
-  if (!ok) throw new HttpError(401, 'Неверный email или пароль');
+  if (!ok) { logLogin(req, user, email, 'password'); throw new HttpError(401, 'Неверный email или пароль'); }
+  // Пароль верный, но сессии ещё нет: нужен код из приложения
+  if (user.totp_enabled_at) return { twofa_code: true, ticket: issueTicket(user) };
+  logLogin(req, user, email);
   issueToken(res, user);
-  return publicUser(user);
+  return sessionUser(user);
+}));
+
+// Второй шаг входа
+api.post('/auth/login/code', wrap((req, res) => {
+  const uid = readTicket(req.body?.ticket);
+  const user = uid && get('SELECT * FROM users WHERE id = ? AND active = 1', uid);
+  if (!user?.totp_enabled_at) throw new HttpError(401, 'Время на ввод кода вышло. Введите пароль ещё раз', 'ticket');
+  const r = checkSecondFactor(user.id, req.body?.code, { once: true });
+  if (r !== 'ok') { logLogin(req, user, user.email, r === 'used' ? 'code_used' : 'code'); throw codeError(r); }
+  logLogin(req, user, user.email);
+  issueToken(res, user);
+  return sessionUser(user);
 }));
 
 api.post('/auth/logout', wrap((req, res) => { clearToken(res); return { ok: true }; }));
@@ -54,7 +75,88 @@ api.use((req, res, next) => {
   return res.status(403).json({ error: 'Недостаточно прав' });
 });
 
+// Двухфакторка обязательна, но не подключена: доступны только свой профиль и её подключение
+api.use((req, res, next) => {
+  if (!req.user?.twofa_setup || req.path.startsWith('/auth/')) return next();
+  return res.status(403).json({ error: 'Подключите двухфакторную защиту', code: 'twofa_setup' });
+});
+
 api.get('/auth/me', wrap((req) => req.user));
+
+/* ---------- двухфакторка ---------- */
+const FRESH_LOGIN = 10 * 60e3; // пароль только что введён — второй раз не спрашиваем
+const freshLogin = (req) => Date.now() - req.loginAt < FRESH_LOGIN;
+const userRow = (id) => get('SELECT * FROM users WHERE id = ?', id);
+function saveBackupCodes(userId) {
+  const codes = newBackupCodes();
+  run('UPDATE users SET totp_backup = ? WHERE id = ?', JSON.stringify(codes.map((c) => hashBackup(c.replace('-', '')))), userId);
+  return codes;
+}
+const CLEAR_2FA = 'UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_enabled_at = NULL, totp_last_step = NULL, totp_backup = NULL WHERE id = ?';
+
+api.get('/auth/2fa', wrap((req) => {
+  const u = userRow(req.user.id);
+  return { enabled: !!u.totp_enabled_at, required: twofaRequired(), need_password: !u.totp_enabled_at && !freshLogin(req), backup_left: JSON.parse(u.totp_backup || '[]').length };
+}));
+
+// Новый ключ. Начинает работать только после проверки кода в /auth/2fa/enable; до этого действует прежний
+api.post('/auth/2fa/setup', wrapAsync(async (req) => {
+  const u = userRow(req.user.id);
+  if (u.totp_enabled_at) requireCode(req); // перенос на другой телефон
+  else if (!freshLogin(req)) {
+    if (codeBlocked(u.id)) throw codeError('blocked');
+    if (!checkPassword(String(req.body?.password || ''), u.password_hash)) { codeFailed(u.id); throw bad('Неверный пароль'); }
+  }
+  const secret = newSecret();
+  run('UPDATE users SET totp_pending = ? WHERE id = ?', encryptSecret(secret), u.id);
+  const qr = await QRCode.toDataURL(otpauthUrl(secret, u.email, `CRM ${req.hostname}`), { margin: 1, width: 360 });
+  return { secret, qr };
+}));
+
+api.post('/auth/2fa/enable', wrap((req, res) => {
+  const u = userRow(req.user.id);
+  if (!u.totp_pending) throw bad('Начните подключение заново');
+  if (codeBlocked(u.id)) throw codeError('blocked');
+  const code = String(req.body?.code || '').replace(/\s/g, '');
+  const step = /^\d{6}$/.test(code) ? matchStep(decryptSecret(u.totp_pending), code) : null;
+  if (step == null) { codeFailed(u.id); throw bad('Код не подошёл. Проверьте, что на телефоне включено автоматическое время'); }
+  run('UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_enabled_at = ?, totp_last_step = ? WHERE id = ?', new Date().toISOString(), step, u.id);
+  const backup_codes = saveBackupCodes(u.id);
+  recordEvent('user', u.id, '_2fa_on', null);
+  const fresh = userRow(u.id);
+  issueToken(res, fresh); // этот сеанс продолжается, остальные завершены
+  return { backup_codes, user: sessionUser(fresh) };
+}));
+
+api.post('/auth/2fa/backup', wrap((req) => { requireCode(req); return { backup_codes: saveBackupCodes(req.user.id) }; }));
+
+api.post('/auth/2fa/disable', wrap((req) => {
+  if (twofaRequired()) throw bad('Двухфакторка обязательна для всех сотрудников');
+  requireCode(req);
+  run(CLEAR_2FA, req.user.id);
+  recordEvent('user', req.user.id, '_2fa_off', null);
+  return sessionUser(userRow(req.user.id));
+}));
+
+// Требование для всех сотрудников
+api.put('/auth/2fa/required', requireRole('admin'), wrap((req) => {
+  const on = !!req.body?.required;
+  if (!on) requireCode(req);
+  run("INSERT INTO app_settings (key, value) VALUES ('twofa_required', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", on ? '1' : '0');
+  logActivity(req.user.id, 'user', req.user.id, 'update', on ? 'включил обязательную двухфакторку' : 'отключил обязательную двухфакторку');
+  return { required: twofaRequired() };
+}));
+
+// Сотрудник потерял телефон: администратор сбрасывает, при следующем входе подключение заново
+api.post('/users/:id/2fa-reset', requireRole('admin'), wrap((req) => {
+  const id = idParam(req);
+  if (id === req.user.id) throw bad('Свою двухфакторку переносите на другой телефон в профиле');
+  if (!userRow(id)) throw notFound();
+  if (req.user.twofa) requireCode(req);
+  run(CLEAR_2FA, id);
+  recordEvent('user', id, '_2fa_reset', null);
+  return { ok: true };
+}));
 
 api.put('/auth/me', wrap((req) => {
   const data = pick(req.body, ['name', 'phone', 'position', 'color', 'tg_notify']);
@@ -65,14 +167,14 @@ api.put('/auth/me', wrap((req) => {
     data.password_hash = hashPassword(String(req.body.new_password));
   }
   update('users', req.user.id, data);
-  return publicUser(get('SELECT * FROM users WHERE id = ?', req.user.id));
+  return sessionUser(userRow(req.user.id));
 }));
 
 /* ---------- users ---------- */
 const USER_FIELDS = ['name', 'email', 'role', 'position', 'phone', 'color', 'hourly_rate', 'active'];
 
-api.get('/users', wrap(() => all(`
-  SELECT u.id, u.name, u.email, u.role, u.position, u.phone, u.color, u.hourly_rate, u.active, u.created_at,
+api.get('/users', wrap((req) => all(`
+  SELECT u.id, ${req.user.role === 'admin' ? 'u.totp_enabled_at IS NOT NULL twofa,' : ''} u.name, u.email, u.role, u.position, u.phone, u.color, u.hourly_rate, u.active, u.created_at,
     (SELECT COUNT(*) FROM tasks t WHERE t.assignee_id = u.id AND t.status != 'done') open_tasks,
     (SELECT COUNT(*) FROM tickets k WHERE k.assignee_id = u.id AND k.status IN ('new','in_progress','waiting')) open_tickets,
     (SELECT COALESCE(SUM(duration_sec),0) FROM time_entries e WHERE e.user_id = u.id AND e.started_at >= date('now','-6 days')) week_sec

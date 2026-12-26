@@ -740,6 +740,16 @@ const MIGRATIONS = [
     addColumn(d, 'support_contracts', 'deal_id', 'INTEGER REFERENCES deals(id) ON DELETE SET NULL');
     d.exec('CREATE INDEX IF NOT EXISTS idx_contracts_deal ON support_contracts(deal_id)');
   },
+  // 26. Двухфакторный вход: ключ приложения-аутентификатора (зашифрован), новый ключ до подтверждения,
+  //     последний использованный интервал кода (защита от повтора), хеши резервных кодов
+  (d) => {
+    addColumn(d, 'users', 'totp_secret', 'TEXT');
+    addColumn(d, 'users', 'totp_pending', 'TEXT');
+    addColumn(d, 'users', 'totp_enabled_at', 'TEXT');
+    addColumn(d, 'users', 'totp_last_step', 'INTEGER');
+    addColumn(d, 'users', 'totp_backup', 'TEXT');
+    addColumn(d, 'auth_log', 'reason', 'TEXT');
+  },
 ];
 
 {

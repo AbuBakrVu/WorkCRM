@@ -1,10 +1,13 @@
 // Тонкая обёртка над fetch: JSON, cookie-сессия, единая обработка ошибок
 export class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
 }
 
 let onUnauthorized = () => {};
 export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
+// Администратор сделал двухфакторку обязательной, пока вкладка была открыта
+let onTwofaSetup = () => {};
+export const setTwofaSetupHandler = (fn) => { onTwofaSetup = fn; };
 
 async function request(method, url, body) {
   const res = await fetch(`/api${url}`, {
@@ -18,7 +21,8 @@ async function request(method, url, body) {
   try { data = text ? JSON.parse(text) : null; } catch { data = null; }
   if (!res.ok) {
     if (res.status === 401 && !url.startsWith('/auth/')) onUnauthorized();
-    throw new ApiError(res.status, data?.error || `Ошибка ${res.status}`);
+    if (data?.code === 'twofa_setup') onTwofaSetup();
+    throw new ApiError(res.status, data?.error || `Ошибка ${res.status}`, data?.code);
   }
   return data;
 }

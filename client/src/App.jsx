@@ -6,6 +6,7 @@ import { AppProvider, useApp } from './lib/store';
 import Layout from './components/Layout';
 import { Spinner, cx } from './components/ui';
 import Login from './pages/Login';
+import { TwofaRequired } from './components/TwoFactor';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Projects = lazy(() => import('./pages/Projects'));
 const Tickets = lazy(() => import('./pages/Tickets'));
@@ -49,6 +50,7 @@ function Gate() {
   const { user, isManager } = useApp();
   if (user === undefined) return <div className="h-full flex items-center justify-center"><Spinner /></div>;
   if (!user) return <Login />;
+  if (user.twofa_setup) return <TwofaRequired />;
   if (user.portal) return (
     <Routes>
       <Route path="report/client" element={<ClientReport portal />} />

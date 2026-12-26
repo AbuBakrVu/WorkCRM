@@ -16,6 +16,7 @@ const FIELDS = {
   hours_limit: 'Лимит часов', deal_type: 'Тип сделки', next_step: 'Следующий шаг', next_step_date: 'Дата следующего шага', model: 'Модель', serial: 'Серийный номер', inventory_no: 'Инв. номер', ip: 'IP', mac: 'MAC', owner: 'Пользователь', warranty_until: 'Гарантия до', purchase_date: 'Дата покупки', body: 'Текст', pinned: 'Закреплено', asset_id: 'Устройство', monthly_fee: 'Абонплата', overage_rate: 'Ставка перерасхода', active: 'Активен', budget: 'Бюджет', price: 'Цена', unit: 'Ед.',
   vat_rate: 'Ставка НДС', role: 'Роль', position: 'Должность', hourly_rate: 'Ставка в час', due_at: 'Срок реакции', manual_progress: 'Прогресс', visible: 'Видимость',
 };
+const EVENTS = { _2fa_on: 'Подключил двухфакторку', _2fa_off: 'Отключил двухфакторку', _2fa_reset: 'Сбросил двухфакторку' };
 const VALUES = {
   status: { ...Object.fromEntries(Object.entries(TASK_STATUS).map(([k, v]) => [k, v.label])), ...Object.fromEntries(Object.entries(TICKET_STATUS).map(([k, v]) => [k, v.label])), ...Object.fromEntries(Object.entries(PROJECT_STATUS).map(([k, v]) => [k, v.label])) },
   stage: Object.fromEntries(Object.entries(DEAL_STAGE).map(([k, v]) => [k, v.label])),
@@ -50,7 +51,8 @@ export function HistoryPanel({ entity, id, defaultOpen = false }) {
               <div className="min-w-0 flex-1">
                 <div className="text-ink-3"><span className="text-ink font-medium">{h.user_name || 'Система'}</span> · {fmtDateTime(h.created_at)}</div>
                 {h.field === '_deleted' ? <div className="text-red-600">Удалено в корзину</div> : h.field === '_restored' ? <div className="text-emerald-600">Восстановлено из корзины</div>
-                  : h.field === '_secret_viewed' ? <div className="text-amber-600">Просмотрел доступы</div> : h.field === '_secret_changed' ? <div className="text-amber-600">Изменил доступы</div> : (
+                  : h.field === '_secret_viewed' ? <div className="text-amber-600">Просмотрел доступы</div> : h.field === '_secret_changed' ? <div className="text-amber-600">Изменил доступы</div>
+                  : EVENTS[h.field] ? <div className="text-amber-600">{EVENTS[h.field]}</div> : (
                   <div className="text-ink-2 break-words"><span className="text-ink">{FIELDS[h.field] || h.field}:</span> <span className="line-through text-ink-3">{val(h.field, h.old_value)}</span> → <span className="text-ink">{val(h.field, h.new_value)}</span></div>
                 )}
               </div>

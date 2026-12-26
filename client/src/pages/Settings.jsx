@@ -6,6 +6,8 @@ import { ROLES, USER_COLORS } from '../lib/constants';
 import { Users, Building, FileText, Package, Plug, Trash2 } from 'lucide-react';
 import { Button, Card, Field, PageHeader, Avatar, cx } from '../components/ui';
 import Hub from '../components/Hub';
+import { TwofaCard } from '../components/TwoFactor';
+import { loginResult } from '../components/Trash';
 import Team from './Team';
 import Catalog from './Catalog';
 import { CompaniesSettings } from '../components/Companies';
@@ -75,6 +77,7 @@ function Profile() {
           <div className="sm:col-span-2"><Button variant="dark" disabled={!pw.new_password}>Изменить пароль</Button></div>
         </form>
       </Card>
+      <TwofaCard />
       <Density />
       <MyTelegram />
       <MyLogins />
@@ -237,7 +240,7 @@ function MyLogins() {
           <div key={r.id} className="flex items-center gap-3 py-2 text-[13px]">
             <span className={cx('size-2 rounded-full', r.ok ? 'bg-emerald-500' : 'bg-red-500')} />
             <span className="w-36 tabular">{fmtDateTime(r.created_at)}</span><span className="flex-1 text-ink-2">{shortUA(r.user_agent)}</span><span className="text-ink-3 tabular">{r.ip}</span>
-            {!r.ok && <span className="text-red-600 text-[12px]">неверный пароль</span>}
+            {!r.ok && <span className="text-red-600 text-[12px]">{loginResult(r).toLowerCase()}</span>}
           </div>
         ))}
       </div>

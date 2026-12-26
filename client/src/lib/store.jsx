@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api, setUnauthorizedHandler } from './api';
+import { api, setUnauthorizedHandler, setTwofaSetupHandler } from './api';
 
 const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -30,9 +30,10 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => setUser(null));
+    setTwofaSetupHandler(() => setUser((u) => (u && !u.twofa_setup ? { ...u, twofa: false, twofa_setup: true } : u)));
     api.get('/auth/me').then(setUser).catch(() => setUser(null));
   }, []);
-  useEffect(() => { if (user && !user.portal) loadRefs().catch(() => {}); }, [user, loadRefs]);
+  useEffect(() => { if (user && !user.portal && !user.twofa_setup) loadRefs().catch(() => {}); }, [user, loadRefs]);
 
   // Тот же объект учёта, что и у текущего таймера?
   const sameTarget = (t, p) => !!t && (p.task_id ? t.task_id === p.task_id

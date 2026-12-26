@@ -38,7 +38,7 @@ api.get('/auth-log', requireRole('admin'), wrap((req) => {
   return all(`SELECT l.*, u.name user_name, u.color user_color FROM auth_log l LEFT JOIN users u ON u.id = l.user_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY l.id DESC LIMIT 300`, ...args);
 }));
-api.get('/auth/logins', wrap((req) => all('SELECT id, ok, ip, user_agent, created_at FROM auth_log WHERE user_id = ? ORDER BY id DESC LIMIT 10', req.user.id)));
+api.get('/auth/logins', wrap((req) => all('SELECT id, ok, reason, ip, user_agent, created_at FROM auth_log WHERE user_id = ? ORDER BY id DESC LIMIT 10', req.user.id)));
 
 /* ---------- сохранённые фильтры ---------- */
 api.get('/views', wrap((req) => all(`SELECT v.*, u.name user_name FROM saved_views v JOIN users u ON u.id = v.user_id

@@ -1,13 +1,24 @@
 import { Router } from 'express';
 import { run } from '../db.js';
 import { recordChanges } from '../audit.js';
+import { checkSecondFactor } from '../auth.js';
 
 export const api = Router();
 
 /* ---------- helpers ---------- */
-export class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+export class HttpError extends Error { constructor(status, msg, code) { super(msg); this.status = status; this.code = code; } }
 export const bad = (msg) => new HttpError(400, msg);
 export const notFound = () => new HttpError(404, 'Не найдено');
+
+// Ответ на неподошедший код двухфакторки (не 401: сессия остаётся)
+export const codeError = (r) => r === 'blocked' ? new HttpError(429, 'Слишком много неверных кодов, попробуйте через 15 минут')
+  : bad(r === 'used' ? 'Этот код уже использован, дождитесь следующего' : 'Неверный код');
+// Действие требует кода двухфакторки в теле запроса (code)
+export function requireCode(req) {
+  if (!req.user.twofa) throw new HttpError(403, 'Сначала подключите двухфакторку в своём профиле', 'twofa_needed');
+  const r = checkSecondFactor(req.user.id, req.body?.code);
+  if (r !== 'ok') throw codeError(r);
+}
 
 export const wrap = (fn) => (req, res, next) => {
   try {

@@ -3,7 +3,8 @@ import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { get } from './db.js';
+import { get, run } from './db.js';
+import { matchStep } from './totp.js';
 
 function loadSecret() {
   if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
@@ -40,8 +41,11 @@ const TTL_DAYS = 14;
 export const hashPassword = (p) => bcrypt.hashSync(p, 10);
 export const checkPassword = (p, h) => bcrypt.compareSync(p, h);
 
+// mfa — отметка, что вход подтверждён вторым фактором; привязана к моменту его подключения,
+// поэтому включение или перенос двухфакторки завершает остальные сеансы сотрудника
 export function issueToken(res, user, portal = false) {
-  const token = jwt.sign(portal ? { pid: user.id } : { uid: user.id }, SECRET, { expiresIn: `${TTL_DAYS}d` });
+  const claims = portal ? { pid: user.id } : { uid: user.id, ...(user.totp_enabled_at ? { mfa: user.totp_enabled_at } : {}) };
+  const token = jwt.sign(claims, SECRET, { expiresIn: `${TTL_DAYS}d` });
   res.cookie(COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
@@ -53,15 +57,76 @@ export const clearToken = (res) => res.clearCookie(COOKIE);
 
 export function publicUser(u) {
   if (!u) return null;
-  const { password_hash, ...rest } = u;
+  const { password_hash, totp_secret, totp_pending, totp_enabled_at, totp_last_step, totp_backup, ...rest } = u;
   return rest;
+}
+
+/* ---------- двухфакторка ---------- */
+// Обязательна для всех сотрудников, пока администратор не выключил это в «Команде».
+// TWOFA_REQUIRED=false — аварийное отключение требования (уже подключённая двухфакторка продолжает работать)
+export const twofaRequired = () => process.env.TWOFA_REQUIRED !== 'false'
+  && get("SELECT value FROM app_settings WHERE key = 'twofa_required'")?.value !== '0';
+
+// Сотрудник для интерфейса: twofa — подключена, twofa_setup — без подключения работать нельзя
+export const sessionUser = (u) => ({ ...publicUser(u), twofa: !!u.totp_enabled_at, twofa_setup: !u.totp_enabled_at && twofaRequired() });
+
+// Пароль верный, ждём код: короткий пропуск, который не является сессией
+export const issueTicket = (user) => jwt.sign({ t2: user.id }, SECRET, { expiresIn: '10m' });
+export function readTicket(t) {
+  try { return jwt.verify(String(t || ''), SECRET).t2 || null; } catch { return null; }
+}
+
+export const hashBackup = (code) => crypto.createHmac('sha256', ENC_KEY).update(code).digest('hex');
+
+// Перебор кодов: 10 ошибок за 15 минут на сотрудника, общий счётчик для входа и базы знаний
+const codeFails = new Map();
+const FAIL_WINDOW = 15 * 60e3;
+export function codeBlocked(userId) {
+  const r = codeFails.get(userId);
+  if (r && Date.now() - r.t > FAIL_WINDOW) { codeFails.delete(userId); return false; }
+  return !!r && r.n >= 10;
+}
+export function codeFailed(userId) {
+  const r = codeFails.get(userId) || { n: 0, t: Date.now() };
+  r.n++;
+  codeFails.set(userId, r);
+}
+
+// Проверка второго фактора: 'ok' | 'bad' | 'used' | 'blocked'. Принимает код приложения или резервный код.
+// once — код нельзя использовать повторно (вход); внутри открытой сессии тот же код действует, пока не сменится
+export function checkSecondFactor(userId, input, { once = false } = {}) {
+  if (codeBlocked(userId)) return 'blocked';
+  const u = get('SELECT totp_secret, totp_enabled_at, totp_last_step, totp_backup FROM users WHERE id = ?', userId);
+  if (!u?.totp_enabled_at) return 'bad';
+  const code = String(input || '').replace(/[\s-]/g, '').toUpperCase();
+  if (/^\d{6}$/.test(code)) {
+    const step = matchStep(decryptSecret(u.totp_secret), code);
+    if (step != null) {
+      const last = u.totp_last_step ?? -1;
+      if (once ? step <= last : step < last) return 'used';
+      run('UPDATE users SET totp_last_step = ? WHERE id = ?', step, userId);
+      codeFails.delete(userId);
+      return 'ok';
+    }
+  } else if (/^[A-Z2-7]{10}$/.test(code)) {
+    const list = JSON.parse(u.totp_backup || '[]');
+    const h = hashBackup(code);
+    if (list.includes(h)) {
+      run('UPDATE users SET totp_backup = ? WHERE id = ?', JSON.stringify(list.filter((x) => x !== h)), userId);
+      codeFails.delete(userId);
+      return 'ok';
+    }
+  }
+  codeFailed(userId);
+  return 'bad';
 }
 
 export function requireAuth(req, res, next) {
   const token = req.cookies?.[COOKIE];
   if (!token) return res.status(401).json({ error: 'Требуется вход' });
   try {
-    const { uid, pid } = jwt.verify(token, SECRET);
+    const { uid, pid, mfa, iat } = jwt.verify(token, SECRET);
+    if (!uid && !pid) return res.status(401).json({ error: 'Требуется вход' });
     if (pid) { // сотрудник клиента — только личный кабинет
       const p = get(`SELECT p.*, c.name client_name FROM portal_users p JOIN clients c ON c.id = p.client_id WHERE p.id = ? AND p.active = 1`, pid);
       if (!p) return res.status(401).json({ error: 'Пользователь не найден' });
@@ -70,7 +135,9 @@ export function requireAuth(req, res, next) {
     }
     const user = get('SELECT * FROM users WHERE id = ? AND active = 1', uid);
     if (!user) return res.status(401).json({ error: 'Пользователь не найден' });
-    req.user = publicUser(user);
+    if (user.totp_enabled_at && mfa !== user.totp_enabled_at) return res.status(401).json({ error: 'Войдите заново с кодом подтверждения' });
+    req.user = sessionUser(user);
+    req.loginAt = iat * 1000;
     next();
   } catch {
     return res.status(401).json({ error: 'Сессия истекла' });
