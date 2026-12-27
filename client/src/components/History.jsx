@@ -3,6 +3,7 @@ import { History as HistoryIcon, ChevronDown } from 'lucide-react';
 import { api } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { TASK_STATUS, DEAL_STAGE, TICKET_STATUS, TICKET_PRIORITY, PROJECT_STATUS, VAT_RATES, VAT_MODE } from '../lib/constants';
+import { MENU_ITEMS } from '../lib/menu';
 import { Avatar, cx } from './ui';
 
 const FIELDS = {
@@ -14,7 +15,7 @@ const FIELDS = {
   phone: 'Телефон', email: 'Email', inn: 'ИНН', kpp: 'КПП', ogrn: 'ОГРН', address: 'Адрес', contact_name: 'Контакт', full_name: 'Полное наименование',
   bank_name: 'Банк', bik: 'БИК', account: 'Р/с', corr_account: 'К/с', director_name: 'Руководитель', director_title: 'Должность руководителя', type: 'Тип',
   hours_limit: 'Лимит часов', deal_type: 'Тип сделки', next_step: 'Следующий шаг', next_step_date: 'Дата следующего шага', model: 'Модель', serial: 'Серийный номер', inventory_no: 'Инв. номер', ip: 'IP', mac: 'MAC', owner: 'Пользователь', warranty_until: 'Гарантия до', purchase_date: 'Дата покупки', body: 'Текст', pinned: 'Закреплено', asset_id: 'Устройство', monthly_fee: 'Абонплата', overage_rate: 'Ставка перерасхода', active: 'Активен', budget: 'Бюджет', price: 'Цена', unit: 'Ед.',
-  vat_rate: 'Ставка НДС', role: 'Роль', position: 'Должность', hourly_rate: 'Ставка в час', due_at: 'Срок реакции', manual_progress: 'Прогресс', visible: 'Видимость',
+  vat_rate: 'Ставка НДС', role: 'Роль', position: 'Должность', hourly_rate: 'Ставка в час', due_at: 'Срок реакции', manual_progress: 'Прогресс', visible: 'Видимость', hidden_menu: 'Скрытые пункты меню',
 };
 const EVENTS = { _2fa_on: 'Подключил двухфакторку', _2fa_off: 'Отключил двухфакторку', _2fa_reset: 'Сбросил двухфакторку' };
 const VALUES = {
@@ -27,6 +28,7 @@ const VALUES = {
 };
 const val = (f, v) => {
   if (v == null || v === '') return '—';
+  if (f === 'hidden_menu') return v.split(',').map((to) => MENU_ITEMS.find((i) => i.to === to)?.label || to).join(', ');
   const s = VALUES[f]?.[v] ?? v;
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.split('-').reverse().join('.');
   return String(s).length > 120 ? `${String(s).slice(0, 120)}…` : s;

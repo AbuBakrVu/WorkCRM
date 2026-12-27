@@ -1,8 +1,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, FolderKanban, Ticket, Timer, Building2, Handshake, Wallet, Settings, LogOut, Search,
-  Moon, Sun, Monitor, BookOpen, Wrench, Pin, PinOff, Plus, Play, Pause, Square, Bell, Menu, Command, FileText, ListTodo, Route as RouteIcon,
+  FolderKanban, Ticket, Timer, Building2, Handshake, Settings, LogOut, Search,
+  Moon, Sun, Monitor, BookOpen, Pin, PinOff, Plus, Play, Pause, Square, Bell, Menu, Command, FileText, ListTodo,
 } from 'lucide-react';
 import { useApp, useLoad, useNow, useStored, timerSeconds } from '../lib/store';
 import { api } from '../lib/api';
@@ -11,26 +11,7 @@ import { fmtHMS, timeAgo } from '../lib/format';
 import { TimerStartModal } from './TimerStart';
 import { WorkReportModal } from './WorkReport';
 import { ROLES, PROJECT_STATUS, TICKET_STATUS, DEAL_STAGE } from '../lib/constants';
-
-const NAV = [
-  { section: 'Управление', items: [
-    { to: '/', label: 'Дашборд', icon: LayoutDashboard, end: true },
-    { to: '/projects', label: 'Проекты', icon: FolderKanban },
-    { to: '/roadmaps', label: 'Дорожные карты', icon: RouteIcon },
-  ] },
-  { section: 'Обслуживание', items: [
-    { to: '/tickets', label: 'Заявки', icon: Ticket, badge: 'tickets' },
-    { to: '/service', label: 'Абонентка', icon: Wrench },
-    { to: '/infra', label: 'ИТ-инфраструктура', icon: Monitor },
-  ] },
-  { section: 'Продажи', items: [
-    { to: '/clients', label: 'Клиенты', icon: Building2 },
-    { to: '/pipeline', label: 'Воронка сделок', icon: Handshake },
-  ] },
-  { section: 'Деньги', manager: true, items: [
-    { to: '/finance', label: 'Финансы', icon: Wallet, badge: 'invoices' },
-  ] },
-];
+import { NAV, menuVisible } from '../lib/menu';
 
 const TITLES = { '/': 'Дашборд', '/projects': 'Проекты', '/tickets': 'Заявки', '/service': 'Абонентское обслуживание', '/infra': 'ИТ-инфраструктура', '/roadmaps': 'Дорожные карты',
   '/clients': 'Клиенты', '/pipeline': 'Воронка сделок', '/finance': 'Финансы', '/settings': 'Настройки' };
@@ -39,7 +20,7 @@ const NOTIFY_TEXT = { mention: 'упомянул(а) вас', assigned: 'наз�
   roadmap_status: 'изменил(а) статус', roadmap_comment: 'комментирует', roadmap_proposal: 'предлагает функцию', roadmap_accepted: 'принял(а) ваше предложение' };
 
 export default function Layout() {
-  const { user, isManager, projects, logout } = useApp();
+  const { user, projects, logout } = useApp();
   // На широком экране меню по умолчанию раскрыто с подписями; булавка сворачивает его в узкую полосу
   const [pinned, setPinned] = useStored('crm.sidebar.open', typeof window !== 'undefined' && window.innerWidth >= 1360);
   const [theme, setTheme] = useStored('crm.theme', 'light');
@@ -71,7 +52,7 @@ export default function Layout() {
   const starredProjects = projects.filter((p) => starred.includes(p.id));
   const crumb = TITLES['/' + (loc.pathname.split('/')[1] || '')] || '';
 
-  const items = NAV.filter((s) => !s.manager || isManager);
+  const items = NAV.map((s) => ({ ...s, items: s.items.filter((i) => menuVisible(user, i.to)) })).filter((s) => s.items.length);
   const navItem = (i) => (
     <NavLink key={i.to} to={i.to} end={i.end} title={i.label} className={({ isActive }) => cx('sb-item', isActive && 'active')}>
       <i.icon className="sb-ico" size={22} strokeWidth={1.75} />
@@ -108,10 +89,10 @@ export default function Layout() {
         {items.map((s, k) => (
           <div key={s.section} className="contents">
             {s.section && <div className={cx('sb-sec', k === 0 && 'sb-sec-first')}><span className="sb-fade">{s.section}</span></div>}
-            {s.items.filter((i) => !i.manager || isManager).map(navItem)}
+            {s.items.map(navItem)}
           </div>
         ))}
-        {starredProjects.length > 0 && (<>
+        {starredProjects.length > 0 && menuVisible(user, '/projects') && (<>
           <div className="sb-sec"><span className="sb-fade">Избранное</span></div>
           {starredProjects.slice(0, 6).map((p) => (
             <button key={p.id} onClick={() => nav(`/projects?open=${p.id}`)} className="sb-item" title={p.name}>
@@ -127,8 +108,8 @@ export default function Layout() {
         <button className="sb-action sb-theme" onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))} title={theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}>
               <Moon className="moon" size={19} strokeWidth={1.75} /><Sun className="sun" size={19} strokeWidth={1.75} />
             </button>
-        <button className="sb-action" onClick={() => nav('/settings/team')} title="Настройки организации"><Settings size={19} strokeWidth={1.75} /></button>
-        <button className="sb-action" onClick={() => nav('/projects?newtask=1')} title="Новая задача"><Plus size={20} strokeWidth={1.75} /></button>
+        {menuVisible(user, '/settings') && <button className="sb-action" onClick={() => nav('/settings/team')} title="Настройки организации"><Settings size={19} strokeWidth={1.75} /></button>}
+        {menuVisible(user, '/projects') && <button className="sb-action" onClick={() => nav('/projects?newtask=1')} title="Новая задача"><Plus size={20} strokeWidth={1.75} /></button>}
         <button className="sb-action" onClick={logout} title="Выйти"><LogOut size={19} strokeWidth={1.75} /></button>
       </div>
     </aside>
@@ -278,6 +259,8 @@ const KIND = {
 };
 
 function SearchModal({ open, onClose }) {
+  const { user } = useApp();
+  const shown = (url) => menuVisible(user, `/${url.split(/[/?]/)[1]}`);
   const [q, setQ] = useState('');
   const [res, setRes] = useState([]);
   const [idx, setIdx] = useState(0);
@@ -286,7 +269,7 @@ function SearchModal({ open, onClose }) {
   useEffect(() => { if (open) { setQ(''); setRes([]); setTimeout(() => inputRef.current?.focus(), 10); } }, [open]);
   useEffect(() => {
     if ((q.trim().length < 2 && !/^\d$/.test(q.trim()))) { setRes([]); return; }
-    const t = setTimeout(() => api.get(`/search?q=${encodeURIComponent(q.trim())}`).then((r) => { setRes(r); setIdx(0); }).catch(() => {}), 160);
+    const t = setTimeout(() => api.get(`/search?q=${encodeURIComponent(q.trim())}`).then((r) => { setRes(r.filter((x) => shown(KIND[x.kind].url(x)))); setIdx(0); }).catch(() => {}), 160);
     return () => clearTimeout(t);
   }, [q]);
   const go = (r) => { onClose(); nav(KIND[r.kind].url(r)); };
@@ -317,7 +300,7 @@ function SearchModal({ open, onClose }) {
           {(q.trim().length < 2 && !/^\d$/.test(q.trim())) ? (
             <>
               <div className="px-2 py-1.5 text-[11.5px] font-medium text-ink-3">Быстрые действия</div>
-              {quick.map((a) => (
+              {quick.filter((a) => shown(a.to)).map((a) => (
                 <button key={a.to} onClick={() => { onClose(); nav(a.to); }} className="w-full flex items-center gap-3 px-2.5 h-10 rounded-lg hover:bg-canvas text-[13.5px] text-ink-2">
                   <a.icon size={16} /> {a.label}
                 </button>

@@ -750,6 +750,8 @@ const MIGRATIONS = [
     addColumn(d, 'users', 'totp_backup', 'TEXT');
     addColumn(d, 'auth_log', 'reason', 'TEXT');
   },
+  // 27. Скрытые администратором пункты меню сотрудника: адреса разделов через запятую
+  (d) => addColumn(d, 'users', 'hidden_menu', 'TEXT'),
 ];
 
 {

@@ -2,7 +2,7 @@ import { all, get, run, logActivity } from '../db.js';
 import QRCode from 'qrcode';
 import { requestUser, recordEvent } from '../audit.js';
 import { requireAuth, requireRole, issueToken, clearToken, hashPassword, checkPassword, publicUser, loginRateLimit,
-  sessionUser, twofaRequired, issueTicket, readTicket, checkSecondFactor, codeBlocked, codeFailed, hashBackup, encryptSecret, decryptSecret } from '../auth.js';
+  sessionUser, menuList, twofaRequired, issueTicket, readTicket, checkSecondFactor, codeBlocked, codeFailed, hashBackup, encryptSecret, decryptSecret } from '../auth.js';
 import { newSecret, matchStep, otpauthUrl, newBackupCodes } from '../totp.js';
 import { api, HttpError, bad, notFound, wrap, wrapAsync, pick, insert, update, idParam, required, requireCode, codeError } from './shared.js';
 
@@ -172,16 +172,26 @@ api.put('/auth/me', wrap((req) => {
 
 /* ---------- users ---------- */
 const USER_FIELDS = ['name', 'email', 'role', 'position', 'phone', 'color', 'hourly_rate', 'active'];
+// Скрытые пункты меню: массив адресов разделов → строка через запятую
+function userData(body) {
+  const data = pick(body, USER_FIELDS);
+  if (body?.hidden_menu !== undefined) {
+    const m = body.hidden_menu;
+    if (!Array.isArray(m) || m.length > 50 || !m.every((x) => typeof x === 'string' && /^\/[a-z-]{0,30}$/.test(x))) throw bad('Неверный список пунктов меню');
+    data.hidden_menu = [...new Set(m)].sort().join(',') || null;
+  }
+  return data;
+}
 
 api.get('/users', wrap((req) => all(`
-  SELECT u.id, ${req.user.role === 'admin' ? 'u.totp_enabled_at IS NOT NULL twofa,' : ''} u.name, u.email, u.role, u.position, u.phone, u.color, u.hourly_rate, u.active, u.created_at,
+  SELECT u.id, ${req.user.role === 'admin' ? 'u.totp_enabled_at IS NOT NULL twofa, u.hidden_menu,' : ''} u.name, u.email, u.role, u.position, u.phone, u.color, u.hourly_rate, u.active, u.created_at,
     (SELECT COUNT(*) FROM tasks t WHERE t.assignee_id = u.id AND t.status != 'done') open_tasks,
     (SELECT COUNT(*) FROM tickets k WHERE k.assignee_id = u.id AND k.status IN ('new','in_progress','waiting')) open_tickets,
     (SELECT COALESCE(SUM(duration_sec),0) FROM time_entries e WHERE e.user_id = u.id AND e.started_at >= date('now','-6 days')) week_sec
-  FROM users u ORDER BY u.active DESC, u.name`)));
+  FROM users u ORDER BY u.active DESC, u.name`).map((u) => (req.user.role === 'admin' ? { ...u, hidden_menu: menuList(u.hidden_menu) } : u))));
 
 api.post('/users', requireRole('admin'), wrap((req) => {
-  const data = pick(req.body, USER_FIELDS);
+  const data = userData(req.body);
   required(data, 'name', 'email');
   const pwd = String(req.body?.password || '');
   if (pwd.length < 8) throw bad('Пароль должен быть не короче 8 символов');
@@ -194,7 +204,7 @@ api.post('/users', requireRole('admin'), wrap((req) => {
 
 api.put('/users/:id', requireRole('admin'), wrap((req) => {
   const id = idParam(req);
-  const data = pick(req.body, USER_FIELDS);
+  const data = userData(req.body);
   if (req.body?.password) {
     if (String(req.body.password).length < 8) throw bad('Пароль должен быть не короче 8 символов');
     data.password_hash = hashPassword(String(req.body.password));

@@ -260,9 +260,25 @@ test('PDF в кабинете виден после публикации, тол
   assert.ok(!search.some((r) => r.kind === 'invoice'));
 });
 
+test('скрытые пункты меню: задаёт только администратор, сотрудник получает свой список', async () => {
+  const admin = await workflowLogin();
+  const m = (await call('POST', '/users', { name: 'Меню', role: 'member', email: 'menu@test.ru', password: 'password-123', hidden_menu: ['/tickets'] }, admin)).data;
+  const own = (await call('POST', '/auth/login', { email: 'menu@test.ru', password: 'password-123' }));
+  assert.deepEqual(own.data.hidden_menu, ['/tickets']);
+  assert.equal((await call('PUT', '/users/' + m.id, { hidden_menu: ['/', '/infra'] }, admin)).status, 200);
+  assert.deepEqual((await call('GET', '/auth/me', null, own.cookie)).data.hidden_menu, ['/', '/infra']);
+  await call('PUT', '/users/' + m.id, { phone: '1' }, admin);
+  assert.deepEqual((await call('GET', '/users', null, admin)).data.find((u) => u.id === m.id).hidden_menu, ['/', '/infra'], 'правка других полей список не трогает');
+  assert.equal((await call('PUT', '/users/' + m.id, { hidden_menu: [] }, own.cookie)).status, 403);
+  await call('PUT', '/auth/me', { hidden_menu: [] }, own.cookie);
+  assert.equal((await call('GET', '/auth/me', null, own.cookie)).data.hidden_menu.length, 2, 'себе вернуть пункт нельзя');
+  assert.equal((await call('GET', '/users', null, own.cookie)).data[0].hidden_menu, undefined);
+  assert.equal((await call('PUT', '/users/' + m.id, { hidden_menu: ['a,b'] }, admin)).status, 400);
+});
+
 let annaCookie; // один вход на оба теста: число попыток входа ограничено
 test('выигранная ежемесячная сделка создаёт договор один раз, разовая — не создаёт', async () => {
-  const anna = annaCookie ??= await login('anna@test.ru');
+  const anna = annaCookie ??= await workflowLogin();
   const c = (await call('POST', '/clients', { name: 'Клиент на обслуживании' }, anna)).data;
   const d = (await call('POST', '/deals', { title: 'Обслуживание офиса', deal_type: 'monthly', client_id: c.id, amount: 40000, hours_limit: 20, overage_rate: 2000, next_step: 'Позвонить', next_step_date: '2026-12-20' }, anna)).data;
   assert.equal(d.contract_id, null);
@@ -284,7 +300,7 @@ test('выигранная ежемесячная сделка создаёт д
 });
 
 test('лимит 0 — часы без ограничения, перерасхода нет', async () => {
-  const anna = annaCookie ??= await login('anna@test.ru');
+  const anna = annaCookie ??= await workflowLogin();
   const c = (await call('POST', '/clients', { name: 'Без лимита' }, anna)).data;
   const pr = await call('POST', '/projects', { name: 'Без лимита', client_id: c.id }, anna);
   assert.equal(pr.status, 200, JSON.stringify(pr.data));

@@ -6,6 +6,7 @@ import { AppProvider, useApp } from './lib/store';
 import Layout from './components/Layout';
 import { Spinner, cx } from './components/ui';
 import Login from './pages/Login';
+import { homePath, menuVisible } from './lib/menu';
 import { TwofaRequired } from './components/TwoFactor';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Projects = lazy(() => import('./pages/Projects'));
@@ -61,7 +62,7 @@ function Gate() {
     <Routes>
       {isManager && <Route path="report/client" element={<ClientReport />} />}
       <Route element={<Layout />}>
-        <Route index element={<Dashboard />} />
+        <Route index element={menuVisible(user, '/') ? <Dashboard /> : <Navigate to={homePath(user)} replace />} />
         <Route path="projects" element={<Projects />} />
         <Route path="tickets" element={<Tickets />} />
         <Route path="service" element={<Service />} />

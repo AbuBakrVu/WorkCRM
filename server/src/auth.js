@@ -68,7 +68,8 @@ export const twofaRequired = () => process.env.TWOFA_REQUIRED !== 'false'
   && get("SELECT value FROM app_settings WHERE key = 'twofa_required'")?.value !== '0';
 
 // Сотрудник для интерфейса: twofa — подключена, twofa_setup — без подключения работать нельзя
-export const sessionUser = (u) => ({ ...publicUser(u), twofa: !!u.totp_enabled_at, twofa_setup: !u.totp_enabled_at && twofaRequired() });
+export const menuList = (s) => (s ? s.split(',') : []);
+export const sessionUser = (u) => ({ ...publicUser(u), hidden_menu: menuList(u.hidden_menu), twofa: !!u.totp_enabled_at, twofa_setup: !u.totp_enabled_at && twofaRequired() });
 
 // Пароль верный, ждём код: короткий пропуск, который не является сессией
 export const issueTicket = (user) => jwt.sign({ t2: user.id }, SECRET, { expiresIn: '10m' });

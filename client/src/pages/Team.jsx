@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { UserPlus, Mail, Phone, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { UserPlus, Mail, Phone, ShieldCheck, ShieldAlert, EyeOff } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../lib/store';
 import { api } from '../lib/api';
 import { ROLES, USER_COLORS } from '../lib/constants';
+import { MENU_ITEMS } from '../lib/menu';
 import { fmtMoney } from '../lib/format';
 import { AuthLogSettings } from '../components/Trash';
 import { CodeModal, TwofaPolicy } from '../components/TwoFactor';
@@ -32,6 +33,7 @@ export default function Team() {
             <div className="mt-3 space-y-1 text-[12.5px] text-ink-2">
               <div className="flex items-center gap-2 truncate"><Mail size={13} className="text-ink-3" />{u.email}</div>
               {isAdmin && !!u.active && <div className={cx('flex items-center gap-2', !u.twofa && 'text-amber-600')}>{u.twofa ? <ShieldCheck size={13} className="text-emerald-600" /> : <ShieldAlert size={13} />}{u.twofa ? 'Двухфакторка подключена' : 'Без двухфакторки'}</div>}
+              {isAdmin && u.role !== 'admin' && u.hidden_menu?.length > 0 && <div className="flex items-center gap-2"><EyeOff size={13} className="text-ink-3" />Скрыто пунктов меню: {u.hidden_menu.length}</div>}
               {u.phone && <div className="flex items-center gap-2"><Phone size={13} className="text-ink-3" />{u.phone}</div>}
             </div>
             {isManager && u.hourly_rate > 0 && <div className="text-[11.5px] text-ink-3 mt-3">Ставка {fmtMoney(u.hourly_rate)}/ч</div>}
@@ -51,9 +53,11 @@ function UserModal({ u, onClose }) {
   const [f, setF] = useState({});
   useEffect(() => { if (u) setF({ role: 'member', active: 1, color: USER_COLORS[Math.floor(Math.random() * USER_COLORS.length)], ...u, password: '' }); }, [u]);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
+  const hidden = f.hidden_menu || [];
+  const toggleMenu = (to) => setF((x) => ({ ...x, hidden_menu: hidden.includes(to) ? hidden.filter((h) => h !== to) : [...hidden, to] }));
   const submit = async (e) => {
     e?.preventDefault();
-    const body = { name: f.name, email: f.email, role: f.role, position: f.position, phone: f.phone, color: f.color, hourly_rate: +f.hourly_rate || 0, active: +f.active };
+    const body = { name: f.name, email: f.email, role: f.role, position: f.position, phone: f.phone, color: f.color, hourly_rate: +f.hourly_rate || 0, active: +f.active, hidden_menu: f.hidden_menu || [] };
     if (f.password) body.password = f.password;
     try { f.id ? await api.put(`/users/${f.id}`, body) : await api.post('/users', body); toast('Сохранено'); bump(); onClose(); }
     catch (err) { toast(err.message, 'error'); }
@@ -74,6 +78,17 @@ function UserModal({ u, onClose }) {
         <Field label="Цвет" className="col-span-2">
           <div className="flex gap-2">{USER_COLORS.map((c) => <button type="button" key={c} onClick={() => set('color')(c)} className={cx('size-7 rounded-full', f.color === c && 'ring-2 ring-offset-2 ring-ink')} style={{ background: c }} />)}</div>
         </Field>
+        <fieldset className="col-span-2 rounded-xl border border-line px-3.5 py-3">
+          <legend className="px-1 text-[12px] font-medium text-ink-2">Пункты меню</legend>
+          {f.role === 'admin' ? <div className="text-[12.5px] text-ink-3">Администратор видит все разделы.</div> : <>
+            <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2">
+              {MENU_ITEMS.filter((i) => !i.manager || f.role === 'manager').map((i) => (
+                <label key={i.to} className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-violet size-4" checked={!hidden.includes(i.to)} onChange={() => toggleMenu(i.to)} />{i.label}</label>
+              ))}
+            </div>
+            <div className="text-[11.5px] text-ink-3 mt-2.5">Снимите галочку, чтобы убрать пункт из меню сотрудника. Доступ к данным это не закрывает.</div>
+          </>}
+        </fieldset>
         {f.id && <label className="col-span-2 flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-violet size-4" checked={!!+f.active} onChange={(e) => set('active')(e.target.checked ? 1 : 0)} />Активен (может входить в систему)</label>}
         {!!f.id && !!f.twofa && f.id !== user.id && <div className="col-span-2 flex items-center gap-3 rounded-xl border border-line px-3 py-2 text-[12.5px] text-ink-2">
           <span className="flex-1">Потерян телефон? Сбросьте двухфакторку — сотрудник подключит её заново.</span>
