@@ -16,7 +16,7 @@ import { NAV, menuVisible } from '../lib/menu';
 const TITLES = { '/': 'Дашборд', '/projects': 'Проекты', '/tickets': 'Заявки', '/service': 'Абонентское обслуживание', '/infra': 'ИТ-инфраструктура', '/roadmaps': 'Дорожные карты',
   '/clients': 'Клиенты', '/pipeline': 'Воронка сделок', '/finance': 'Финансы', '/settings': 'Настройки' };
 
-const NOTIFY_TEXT = { mention: 'упомянул(а) вас', assigned: 'назначено вам', ticket: 'новая заявка из мессенджера', message: 'новое сообщение клиента', sla: 'просрочен SLA',
+const NOTIFY_TEXT = { mention: 'упомянул(а) вас', assigned: 'назначено вам', ticket: 'новая заявка от клиента', message: 'новое сообщение клиента', sla: 'просрочен SLA',
   roadmap_status: 'изменил(а) статус', roadmap_comment: 'комментирует', roadmap_proposal: 'предлагает функцию', roadmap_accepted: 'принял(а) ваше предложение' };
 
 export default function Layout() {

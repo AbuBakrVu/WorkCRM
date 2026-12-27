@@ -3,7 +3,7 @@ import cookieParser from 'cookie-parser';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { api, runRecurrences, runInvoiceSchedules, purgeNotifications, startMessengers, runSlaAlerts } from './routes.js';
+import { api, publicApi, runRecurrences, runInvoiceSchedules, purgeNotifications, startMessengers, runSlaAlerts } from './routes.js';
 import { trashAutoPurge } from './audit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -21,6 +21,7 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
+app.use('/api/public', publicApi);
 app.use('/api', api);
 
 // Статика собранного фронтенда

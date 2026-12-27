@@ -29,6 +29,8 @@ export function ChannelBadge({ channel, full }) {
   return <span className="inline-flex items-center h-[18px] px-1.5 rounded text-[10.5px] font-semibold tracking-wide" style={{ color: c.color, background: c.bg }} title={c.label}>{full ? c.label : c.short}</span>;
 }
 
+const SiteBadge = () => <span className="inline-flex items-center h-[18px] px-1.5 rounded text-[10.5px] font-semibold tracking-wide bg-violet/10 text-violet" title="Заявка с сайта">Сайт</span>;
+
 export default function Tickets() {
   const { users, toast, bump } = useApp();
   const { data, loading, setData } = useLoad('/tickets');
@@ -138,6 +140,7 @@ export default function Tickets() {
                         <button onClick={() => setOpenId(t.id)} className="text-ink hover:text-violet text-left">{t.title}</button>
                         <div className="text-[11.5px] text-ink-3 flex items-center gap-2 mt-0.5">
                           {t.channel && <ChannelBadge channel={t.channel} />}
+                          {t.source === 'site' && <SiteBadge />}
                           {TICKET_CATEGORY[t.category]}{t.requester && <> · {t.requester}</>} · {timeAgo(t.created_at)}
                           {t.comments_count > 0 && <span className="inline-flex items-center gap-0.5"><MessageSquare size={11} />{t.comments_count}</span>}
                         </div>
@@ -312,6 +315,7 @@ function TicketDrawer({ id, onClose }) {
           <div className="flex flex-wrap items-center gap-2">
             <Pill color={TICKET_PRIORITY[t.priority].color} bg={TICKET_PRIORITY[t.priority].bg}>{TICKET_PRIORITY[t.priority].label}</Pill>
             <Pill color="#4b5262" bg="#eef0f3">{TICKET_CATEGORY[t.category]}</Pill>
+            {t.source === 'site' && <SiteBadge />}
             <SlaBadge t={t} now={now} />
             <span className="text-[12px] text-ink-3 ml-auto">Создана {fmtDateTime(t.created_at)}</span>
           </div>

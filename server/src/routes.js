@@ -17,6 +17,7 @@ import './routes/import.js';
 import './routes/reports.js';
 import './routes/time.js';
 import './routes/dashboard.js';
+export { publicApi } from './routes/site.js'; // без входа: заявки с сайта
 export { api };
 import { HttpError } from './routes/shared.js';
 export { getSetting } from './routes/companies.js';

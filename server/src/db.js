@@ -752,6 +752,8 @@ const MIGRATIONS = [
   },
   // 27. Скрытые администратором пункты меню сотрудника: адреса разделов через запятую
   (d) => addColumn(d, 'users', 'hidden_menu', 'TEXT'),
+  // 28. Откуда пришла заявка: 'site' — форма на сайте (мессенджеры определяются по messenger_chat_id)
+  (d) => addColumn(d, 'tickets', 'source', 'TEXT'),
 ];
 
 {

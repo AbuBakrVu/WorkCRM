@@ -4,7 +4,7 @@ import { useApp } from '../lib/store';
 import { api } from '../lib/api';
 import { ROLES, USER_COLORS } from '../lib/constants';
 import { Users, Building, FileText, Package, Plug, Trash2 } from 'lucide-react';
-import { Button, Card, Field, PageHeader, Avatar, cx } from '../components/ui';
+import { Button, Card, Field, PageHeader, Avatar, ConfirmButton, cx } from '../components/ui';
 import Hub from '../components/Hub';
 import NoAccess from '../components/NoAccess';
 import { menuVisible } from '../lib/menu';
@@ -104,7 +104,7 @@ function Density() {
 }
 
 function Integrations() {
-  return <div className="space-y-4"><Messengers /><DaData /></div>;
+  return <div className="space-y-4"><Messengers /><SiteForm /><DaData /></div>;
 }
 
 const ChannelState = ({ s, okText }) => (
@@ -207,6 +207,44 @@ function MyTelegram() {
         </div>
       ) : (
         <div className="flex gap-2"><Button variant="primary" onClick={connect}>Подключить Telegram</Button><Button onClick={load}>Я подключил</Button></div>
+      )}
+    </Card>
+  );
+}
+
+// Заявки с сайта: ключ и строка для вставки
+function SiteForm() {
+  const { toast } = useApp();
+  const [key, setKey] = useState(undefined);
+  useEffect(() => { api.get('/site-form').then((r) => setKey(r.key)).catch((e) => toast(e.message, 'error')); }, [toast]);
+  if (key === undefined) return null;
+  const url = `${window.location.origin}/api/public/site/${key}`;
+  const tag = `<script src="${url}.js" async></script>`;
+  const call = async (fn, msg) => { try { setKey((await fn()).key); toast(msg); } catch (e) { toast(e.message, 'error'); } };
+  const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast('Скопировано'); } catch { toast('Выделите и скопируйте вручную', 'error'); } };
+  const Code = ({ label, text, hint }) => (
+    <div>
+      <div className="text-[12px] font-medium text-ink-2 mb-1.5">{label}</div>
+      <div className="flex gap-2"><code className="flex-1 min-w-0 rounded-xl border border-line bg-canvas/60 px-3 py-2 text-[12.5px] font-mono break-all select-all">{text}</code><Button onClick={() => copy(text)}>Скопировать</Button></div>
+      <div className="text-[11.5px] text-ink-3 mt-1">{hint}</div>
+    </div>
+  );
+  return (
+    <Card className="p-6">
+      <div className="flex items-center gap-3">
+        <h2 className="text-[15px] font-semibold">Заявки с сайта</h2>
+        <ChannelState s={{ connected: !!key }} okText="приём включён" />
+      </div>
+      <p className="text-[13px] text-ink-2 mt-1 mb-4">Посетитель отправляет форму на сайте — в «Заявках» появляется новая заявка с пометкой «Сайт», администраторы и менеджеры получают уведомление. CRM должна быть доступна из интернета по HTTPS.</p>
+      {!key ? <Button variant="primary" onClick={() => call(() => api.post('/site-form'), 'Приём заявок включён')}>Включить приём</Button> : (
+        <div className="space-y-4">
+          <Code label="Формы Битрикс24 и Contact Form 7 — вставьте эту строку в код сайта" text={tag} hint="Перед закрывающим тегом </body> на всех страницах с формой. Формы продолжат работать как раньше." />
+          <Code label="Другие формы и конструкторы — адрес для webhook" text={url} hint="POST с полями name, phone, email, message; остальные поля попадут в описание заявки." />
+          <div className="flex flex-wrap gap-2">
+            <ConfirmButton onConfirm={() => call(() => api.post('/site-form'), 'Новый ключ готов — замените строку на сайте')}>Сменить ключ</ConfirmButton>
+            <ConfirmButton onConfirm={() => call(() => api.del('/site-form'), 'Приём заявок выключен')}>Выключить</ConfirmButton>
+          </div>
+        </div>
       )}
     </Card>
   );

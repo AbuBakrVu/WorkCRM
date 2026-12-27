@@ -13,7 +13,7 @@ const OPEN = ['new', 'in_progress', 'waiting'];
 const CHANNEL_LABEL = { telegram: 'Telegram', whatsapp: 'WhatsApp' };
 const TG_API = (process.env.TG_API_BASE || 'https://api.telegram.org').replace(/\/$/, '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+export const esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const digits = (s) => String(s || '').replace(/\D/g, '');
 
 // Состояние каналов для экрана настроек (в памяти процесса)
@@ -96,10 +96,10 @@ export function onTicketResolved(ticketId) {
 
 /* ---------- уведомления сотрудникам ---------- */
 const baseUrl = () => (getSetting('public_url') || '').replace(/\/$/, '');
-const ticketLink = (id) => (baseUrl() ? `${baseUrl()}/tickets?open=${id}` : null);
+export const ticketLink = (id) => (baseUrl() ? `${baseUrl()}/tickets?open=${id}` : null);
 const taskLink = (projectId, id) => (baseUrl() ? `${baseUrl()}/projects?open=${projectId}&task=${id}` : null);
 export const roadmapLink = (mapId, itemId) => (baseUrl() ? `${baseUrl()}/roadmaps?map=${mapId}&item=${itemId}` : null);
-const managers = () => all("SELECT id FROM users WHERE active = 1 AND role IN ('admin','manager')").map((u) => u.id);
+export const managers = () => all("SELECT id FROM users WHERE active = 1 AND role IN ('admin','manager')").map((u) => u.id);
 
 // Отправить сотрудникам в Telegram (если подключили и не отключили уведомления). Ошибки не мешают основной операции.
 export function pushTeam(userIds, html, link) {
@@ -155,7 +155,7 @@ export function runSlaAlerts() {
 
 /* ---------- входящие сообщения ---------- */
 // Клиент CRM по номеру телефона (сравниваем последние 10 цифр)
-function clientByPhone(phone) {
+export function clientByPhone(phone) {
   const p = digits(phone).slice(-10);
   if (p.length < 10) return null;
   for (const c of all('SELECT id, phone FROM clients WHERE phone IS NOT NULL')) {
