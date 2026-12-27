@@ -7,6 +7,7 @@ import Layout from './components/Layout';
 import { Spinner, cx } from './components/ui';
 import Login from './pages/Login';
 import { homePath, menuVisible } from './lib/menu';
+import NoAccess from './components/NoAccess';
 import { TwofaRequired } from './components/TwoFactor';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Projects = lazy(() => import('./pages/Projects'));
@@ -58,19 +59,22 @@ function Gate() {
       <Route path="*" element={<Portal />} />
     </Routes>
   );
+  // Раздел скрыт администратором — по прямой ссылке его тоже не открыть
+  const guard = (to, el) => (menuVisible(user, to) ? el : <NoAccess />);
   return (
     <Routes>
-      {isManager && <Route path="report/client" element={<ClientReport />} />}
+      {/* отчёт для печати открывается из «Финансов» и «Абонентки» */}
+      {isManager && <Route path="report/client" element={menuVisible(user, '/finance') ? <ClientReport /> : guard('/service', <ClientReport />)} />}
       <Route element={<Layout />}>
         <Route index element={menuVisible(user, '/') ? <Dashboard /> : <Navigate to={homePath(user)} replace />} />
-        <Route path="projects" element={<Projects />} />
-        <Route path="tickets" element={<Tickets />} />
-        <Route path="service" element={<Service />} />
-        <Route path="infra/:tab?" element={<Hub title="ИТ-инфраструктура" base="/infra" tabs={INFRA} />} />
-        <Route path="roadmaps" element={<Roadmaps />} />
-        <Route path="clients" element={<Clients />} />
-        <Route path="pipeline" element={<Pipeline />} />
-        {isManager && <Route path="finance/:tab?" element={<Hub title="Финансы" base="/finance" tabs={FINANCE} />} />}
+        <Route path="projects" element={guard('/projects', <Projects />)} />
+        <Route path="tickets" element={guard('/tickets', <Tickets />)} />
+        <Route path="service" element={guard('/service', <Service />)} />
+        <Route path="infra/:tab?" element={guard('/infra', <Hub title="ИТ-инфраструктура" base="/infra" tabs={INFRA} />)} />
+        <Route path="roadmaps" element={guard('/roadmaps', <Roadmaps />)} />
+        <Route path="clients" element={guard('/clients', <Clients />)} />
+        <Route path="pipeline" element={guard('/pipeline', <Pipeline />)} />
+        {isManager && <Route path="finance/:tab?" element={guard('/finance', <Hub title="Финансы" base="/finance" tabs={FINANCE} />)} />}
         <Route path="settings/:tab?" element={<Settings />} />
         {/* старые адреса */}
         <Route path="calendar" element={<Moved to="/projects?view=calendar" />} />

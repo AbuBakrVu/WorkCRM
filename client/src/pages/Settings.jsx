@@ -6,6 +6,8 @@ import { ROLES, USER_COLORS } from '../lib/constants';
 import { Users, Building, FileText, Package, Plug, Trash2 } from 'lucide-react';
 import { Button, Card, Field, PageHeader, Avatar, cx } from '../components/ui';
 import Hub from '../components/Hub';
+import NoAccess from '../components/NoAccess';
+import { menuVisible } from '../lib/menu';
 import { TwofaCard } from '../components/TwoFactor';
 import { loginResult } from '../components/Trash';
 import Team from './Team';
@@ -22,7 +24,8 @@ export default function Settings() {
   const isAdmin = user.role === 'admin';
   const { tab } = useParams();
   if (tab === 'tasktpl') return <Navigate replace to="/projects?view=recurring" />;
-  if (tab === 'profile') return <Profile />;
+  if (tab === 'profile') return <Profile />; // свой профиль доступен всегда
+  if (!menuVisible(user, '/settings')) return <NoAccess />;
   const pane = (subtitle, el, wide) => <div className={wide ? '' : 'max-w-[900px]'}><PageHeader title="Настройки" subtitle={subtitle} />{el}</div>;
   return (
     <Hub grouped title="Настройки организации" base="/settings" tabs={[

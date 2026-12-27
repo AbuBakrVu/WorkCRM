@@ -24,7 +24,7 @@ export const NAV = [
 // Всё, что администратор может скрыть у сотрудника («Настройки → Команда»); ключ — адрес раздела
 export const MENU_ITEMS = [...NAV.flatMap((s) => s.items.map((i) => ({ to: i.to, label: i.label, manager: !!s.manager }))), { to: '/settings', label: 'Настройки организации' }];
 
-// Виден ли пункт меню. Это только внешний вид: прямые ссылки и API раздела не закрываются. Администратор видит всё
+// Доступен ли раздел: пункт меню, поиск и открытие по ссылке (guard в App.jsx). API раздела этим не закрывается. Администратор видит всё
 export const menuVisible = (user, to) => user.role === 'admin'
   || (!(user.hidden_menu || []).includes(to) && (user.role === 'manager' || !MENU_ITEMS.find((i) => i.to === to)?.manager));
 

@@ -86,7 +86,7 @@ function UserModal({ u, onClose }) {
                 <label key={i.to} className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-violet size-4" checked={!hidden.includes(i.to)} onChange={() => toggleMenu(i.to)} />{i.label}</label>
               ))}
             </div>
-            <div className="text-[11.5px] text-ink-3 mt-2.5">Снимите галочку, чтобы убрать пункт из меню сотрудника. Доступ к данным это не закрывает.</div>
+            <div className="text-[11.5px] text-ink-3 mt-2.5">Без галочки раздела нет в меню и поиске, по ссылке он не откроется. Сводка на дашборде остаётся.</div>
           </>}
         </fieldset>
         {f.id && <label className="col-span-2 flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-violet size-4" checked={!!+f.active} onChange={(e) => set('active')(e.target.checked ? 1 : 0)} />Активен (может входить в систему)</label>}
